@@ -342,7 +342,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   bool get _isLive => widget.args.type == 'live';
   bool get _canSeek =>
-      !_isLive && _duration > Duration.zero && !_seekBlockedByTranscode;
+      (!_isLive || widget.args.inProgressDvr) &&
+      _duration > Duration.zero &&
+      !_seekBlockedByTranscode;
 
   /// Transcoded VOD/series output can't be seeked (only direct proxy can), so
   /// seeking is withheld rather than offered and silently ignored (#98).

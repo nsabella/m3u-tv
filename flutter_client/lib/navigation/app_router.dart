@@ -48,6 +48,7 @@ class PlayerArgs {
     this.headers = const <String, String>{},
     this.metadata = const <String, Object?>{},
     this.transcoded = false,
+    this.inProgressDvr = false,
   });
 
   /// Live playback of [channel]. Shared by the full-screen player and the
@@ -83,6 +84,12 @@ class PlayerArgs {
   /// direct proxy). Transcoded output can't be seeked, so the player hides
   /// seeking for VOD/series instead of offering a seek that silently fails.
   final bool transcoded;
+
+  /// The live stream is actually an in-progress DVR recording (EVENT
+  /// playlist that grows from the recording's start), so seeking backwards
+  /// is real playback, not live-rewind. Kept separate from [type] so all
+  /// other live handling (EPG refresh, growth, stream-end recovery) applies.
+  final bool inProgressDvr;
 
   PlayerArgs copyWith({
     String? streamUrl,

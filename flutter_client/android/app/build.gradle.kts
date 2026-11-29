@@ -76,10 +76,11 @@ android {
 
     defaultConfig {
         applicationId = "dev.sparkison.tv"
-        // Overridden ahead of flutter.minSdkVersion (24): kept at 26 as the
-        // app's existing floor (the :libmpv module itself only requires 25,
-        // see android/libmpv/build.gradle.kts).
-        minSdk = maxOf(flutter.minSdkVersion, 26)
+        // Overridden ahead of flutter.minSdkVersion (24): 25 = Fire OS 6
+        // devices (Android 7.1), which previously failed with "error parsing
+        // package". Matches the :libmpv module's own floor (see
+        // android/libmpv/build.gradle.kts).
+        minSdk = maxOf(flutter.minSdkVersion, 25)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

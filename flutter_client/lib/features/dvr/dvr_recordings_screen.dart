@@ -798,6 +798,7 @@ class _RecordingListState extends ConsumerState<_RecordingList> {
         streamUrl: playbackUrl,
         title: recording.title,
         type: recording.isInProgress ? 'live' : 'vod',
+        inProgressDvr: recording.isInProgress,
         metadata: <String, Object?>{
           'dvr_uuid': recording.uuid,
           'dvr_status': recording.status.name,
