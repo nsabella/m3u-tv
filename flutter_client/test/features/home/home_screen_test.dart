@@ -12,6 +12,7 @@ import 'package:m3u_tv/providers/app_providers.dart';
 import 'package:m3u_tv/services/catalog_db/catalog_codec.dart';
 import 'package:m3u_tv/services/catalog_db/catalog_database.dart';
 import 'package:m3u_tv/services/catalog_db/catalog_repository.dart';
+import 'package:m3u_tv/services/client_config.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/epg_service.dart';
 import 'package:m3u_tv/services/favorites_service.dart';
@@ -65,6 +66,14 @@ class _GatedFavorites extends FavoritesService {
     return {...ids};
   }
 }
+
+/// Settings for the plain rows layout. The default Spotlight layout repeats
+/// the focused row's text in its hero.
+ViewSettingsService _rowsOnlySettings() => ViewSettingsService(
+  memory: <String, Object?>{
+    ViewSettingsService.homeScreenStyleKey: HomeScreenStyle.simplified.value,
+  },
+);
 
 /// The catalog one playlist shows.
 class _Catalog {
@@ -131,11 +140,14 @@ Finder _section(String title) => find.ancestor(
 void main() {
   // The shown playlist's key and catalog; a test swaps it to switch.
   late StateProvider<(String, _Catalog)> shown;
+  // Bumped by a test as a DVR change rewriting the catalog would.
+  late StateProvider<int> dvrRevision;
 
   Future<CatalogRepository> pumpHome(
     WidgetTester tester,
     _Catalog catalog, {
     VoidCallback? onMoviesMore,
+    void Function(String route, String categoryId)? onCategoryMore,
     FavoritesService? liveFavorites,
     bool unreadable = false,
     SportsCapability? sports,
@@ -147,11 +159,13 @@ void main() {
     bool hasAioStreams = false,
     bool hasRequests = false,
     VoidCallback? onSidebarActivate,
+    FavoritesService? vodFavorites,
   }) async {
     // A TV screen: every row is on it.
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     shown = StateProvider<(String, _Catalog)>((_) => ('first', catalog));
+    dvrRevision = StateProvider<int>((_) => 0);
     final repo = await _buildRepo(tester, catalog);
     // Every read throws, as after the database closes during a sign-out.
     if (unreadable) await tester.runAsync(repo.close);
@@ -179,6 +193,9 @@ void main() {
           progressListProvider.overrideWith((_) => const <Progress>[]),
           hasDvrFeatureProvider.overrideWith((_) => hasDvr),
           dvrRecordingsProvider.overrideWith((_) => const <DvrRecording>[]),
+          dvrContentRevisionProvider.overrideWith(
+            (ref) => ref.watch(dvrRevision),
+          ),
           hasAioStreamsProvider.overrideWith((_) => hasAioStreams),
           hasRequestsFeatureProvider.overrideWith((_) => hasRequests),
           // Sports is off unless a test turns it on
@@ -192,13 +209,15 @@ void main() {
           epgServiceProvider.overrideWith((_) => EpgService()),
           recordingChannelIdsProvider.overrideWith((_) => const <int>{}),
           viewSettingsServiceProvider.overrideWith(
-            (_) => viewSettings ?? ViewSettingsService(),
+            (_) => viewSettings ?? _rowsOnlySettings(),
           ),
           liveFavoritesServiceProvider.overrideWith(
             (_) => liveFavorites ?? FavoritesService(memory: memory),
           ),
           vodFavoritesServiceProvider.overrideWith(
-            (_) => FavoritesService(memory: memory, namespace: 'vod'),
+            (_) =>
+                vodFavorites ??
+                FavoritesService(memory: memory, namespace: 'vod'),
           ),
           seriesFavoritesServiceProvider.overrideWith(
             (_) => FavoritesService(memory: memory, namespace: 'series'),
@@ -218,6 +237,7 @@ void main() {
             onLiveTvMore: () {},
             onMoviesMore: onMoviesMore ?? () {},
             onSeriesMore: () {},
+            onCategoryMore: onCategoryMore,
             onRecordingsSelect: () {},
             onAioStreamsSelect: () {},
             onRequestsSelect: () {},
@@ -414,7 +434,7 @@ void main() {
     Future<ViewSettingsService> serviceWith(
       NavLayout Function(NavLayout) change,
     ) async {
-      final service = ViewSettingsService();
+      final service = _rowsOnlySettings();
       await service.setNavLayout(change(NavLayout.defaults));
       return service;
     }
@@ -435,6 +455,82 @@ void main() {
 
       expect(rowTop(tester, 'Live TV'), lessThan(rowTop(tester, 'Movies')));
       expect(rowTop(tester, 'Series'), lessThan(rowTop(tester, 'Live TV')));
+    });
+
+    testWidgets('a server category row shows just its category, in place', (
+      tester,
+    ) async {
+      final settings = _rowsOnlySettings();
+      await settings.applyClientConfig(
+        ClientConfig.fromJson(const {
+          'revision': 'rev',
+          'home_screen': {
+            'mode': 'default',
+            'sections': [
+              {
+                'section': 'movies',
+                'nav': true,
+                'home': true,
+                'rows': [
+                  {
+                    'id': 'shorts',
+                    'kind': 'category',
+                    'title': 'Animal Shorts',
+                    'params': {'category_id': '40'},
+                  },
+                  {'id': 'default', 'kind': 'default'},
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      final openedCategories = <(String, String)>[];
+      var openedMovies = 0;
+      await pumpHome(
+        tester,
+        const _Catalog(movies: [..._movies, ..._otherMovies]),
+        viewSettings: settings,
+        onMoviesMore: () => openedMovies += 1,
+        onCategoryMore: (route, categoryId) =>
+            openedCategories.add((route, categoryId)),
+      );
+      await _settle(tester);
+
+      final shorts = _section('Animal Shorts');
+      Finder viewAllIn(String title) => find.ancestor(
+        of: find.descendant(
+          of: _section(title),
+          matching: find.text('View All'),
+        ),
+        matching: find.byType(DpadInkWell),
+      );
+      // View all opens Movies on the row's category; the built-in row's
+      // still opens the whole section.
+      await tester.tap(viewAllIn('Animal Shorts'));
+      expect(openedCategories, [(RouteNames.vod, '40')]);
+      expect(openedMovies, 0);
+      await tester.tap(viewAllIn('Movies'));
+      expect(openedMovies, 1);
+      expect(openedCategories, hasLength(1));
+
+      expect(
+        find.descendant(of: shorts, matching: find.text('Elephants Dream')),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(of: shorts, matching: find.text('Big Buck Bunny')),
+        findsNothing,
+      );
+      expect(
+        rowTop(tester, 'Animal Shorts'),
+        lessThan(rowTop(tester, 'Movies')),
+      );
+
+      await settings.setHomeRowShown('shorts', shown: false);
+      await _settle(tester);
+      expect(find.text('Animal Shorts'), findsNothing);
+      expect(find.text('Movies'), findsWidgets);
     });
 
     testWidgets('a row turned off is gone, and its siblings stay', (
@@ -645,7 +741,7 @@ void main() {
     });
 
     testWidgets('the rich layout shows the empty message too', (tester) async {
-      final service = ViewSettingsService();
+      final service = _rowsOnlySettings();
       await service.setHomeScreenStyle(HomeScreenStyle.rich);
       await pumpHome(tester, const _Catalog(), viewSettings: service);
       await _settle(tester);
@@ -724,6 +820,34 @@ void main() {
     expect(find.text('Elephants Dream'), findsWidgets);
   });
 
+  testWidgets('a DVR change to the catalog reloads the Movies row', (
+    tester,
+  ) async {
+    final repo = await pumpHome(
+      tester,
+      const _Catalog(movies: [..._movies, ..._otherMovies]),
+    );
+    await _settle(tester);
+    expect(find.text('Elephants Dream'), findsWidgets);
+
+    // A deleted recording's movie leaves the catalog; the categories are
+    // unchanged, so only the DVR revision tells the row to read again.
+    await tester.runAsync(
+      () => repo.replaceItems(
+        sourceKey: CatalogRepository.defaultSource,
+        kind: kCatalogKindVod,
+        items: _movies,
+      ),
+    );
+    ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+    ).read(dvrRevision.notifier).state++;
+    await _settle(tester);
+
+    expect(find.text('Elephants Dream'), findsNothing);
+    expect(find.text('Big Buck Bunny'), findsWidgets);
+  });
+
   testWidgets('after a switch the Live row waits for that playlist favorites', (
     tester,
   ) async {
@@ -781,5 +905,167 @@ void main() {
     await _settle(tester);
 
     expect(favorites.reads - readsBefore, 1);
+  });
+
+  group('rows follow the order their screen shows', () {
+    const movies = <VodItem>[
+      VodItem(
+        id: 1,
+        name: 'Alpha',
+        streamUrl: 'http://x/1.mp4',
+        containerExtension: 'mp4',
+        categoryId: '20',
+      ),
+      VodItem(
+        id: 2,
+        name: 'Middle',
+        streamUrl: 'http://x/2.mp4',
+        containerExtension: 'mp4',
+        categoryId: '20',
+      ),
+      VodItem(
+        id: 3,
+        name: 'Zulu',
+        streamUrl: 'http://x/3.mp4',
+        containerExtension: 'mp4',
+        categoryId: '20',
+      ),
+    ];
+    const series = <Series>[
+      Series(id: 1, name: 'Ant Saga', categoryId: '30'),
+      Series(id: 2, name: 'Yak Saga', categoryId: '30'),
+    ];
+    const channels = <Channel>[
+      Channel(id: 1, name: 'Able', streamUrl: 'http://x/1', categoryId: '10'),
+      Channel(id: 2, name: 'Baker', streamUrl: 'http://x/2', categoryId: '10'),
+    ];
+
+    /// The names in [expected], which must read left to right on screen.
+    void expectOrder(WidgetTester tester, List<String> expected) {
+      final positions = [
+        for (final name in expected)
+          tester.getTopLeft(find.text(name).first).dx,
+      ];
+      expect(positions, orderedEquals([...positions]..sort()));
+    }
+
+    testWidgets('Movies re-sorts its row', (tester) async {
+      final settings = _rowsOnlySettings();
+      await pumpHome(
+        tester,
+        const _Catalog(movies: movies),
+        viewSettings: settings,
+      );
+      await _settle(tester);
+      expectOrder(tester, ['Alpha', 'Middle', 'Zulu']);
+
+      settings.setVodBrowseOrder((
+        sort: MediaSortOption.titleDesc,
+        favoritesFirst: true,
+      ));
+      await _settle(tester);
+
+      expectOrder(tester, ['Zulu', 'Middle', 'Alpha']);
+    });
+
+    testWidgets('Series re-sorts its row', (tester) async {
+      final settings = _rowsOnlySettings();
+      await pumpHome(
+        tester,
+        const _Catalog(series: series),
+        viewSettings: settings,
+      );
+      await _settle(tester);
+      expectOrder(tester, ['Ant Saga', 'Yak Saga']);
+
+      settings.setSeriesBrowseOrder((
+        sort: MediaSortOption.titleDesc,
+        favoritesFirst: true,
+      ));
+      await _settle(tester);
+
+      expectOrder(tester, ['Yak Saga', 'Ant Saga']);
+    });
+
+    testWidgets('Movies Favorites First leads the row with favorites', (
+      tester,
+    ) async {
+      final settings = _rowsOnlySettings();
+      await pumpHome(
+        tester,
+        const _Catalog(movies: movies),
+        viewSettings: settings,
+        vodFavorites: _GatedFavorites({3}),
+      );
+      await _settle(tester);
+      expectOrder(tester, ['Zulu', 'Alpha', 'Middle']);
+
+      settings.setVodBrowseOrder((
+        sort: MediaSortOption.defaultOrder,
+        favoritesFirst: false,
+      ));
+      await _settle(tester);
+
+      expectOrder(tester, ['Alpha', 'Middle', 'Zulu']);
+    });
+
+    testWidgets('Live TV re-sorts its row', (tester) async {
+      final settings = _rowsOnlySettings();
+      await pumpHome(
+        tester,
+        const _Catalog(channels: channels),
+        viewSettings: settings,
+      );
+      await _settle(tester);
+      expectOrder(tester, ['Able', 'Baker']);
+
+      settings.setLiveTvBrowseOrder((
+        sort: ChannelSortOption.alphabeticalDesc,
+        favoritesFirst: true,
+      ));
+      await _settle(tester);
+
+      expectOrder(tester, ['Baker', 'Able']);
+    });
+
+    testWidgets('the favorites row sorts too, and only shows while they lead', (
+      tester,
+    ) async {
+      final settings = _rowsOnlySettings();
+      await pumpHome(
+        tester,
+        const _Catalog(
+          channels: [
+            ...channels,
+            Channel(
+              id: 3,
+              name: 'Charlie',
+              streamUrl: 'http://x/3',
+              categoryId: '10',
+            ),
+          ],
+        ),
+        viewSettings: settings,
+        liveFavorites: _GatedFavorites({1, 3}),
+      );
+      await _settle(tester);
+      expect(find.text('Baker'), findsNothing);
+      expectOrder(tester, ['Able', 'Charlie']);
+
+      settings.setLiveTvBrowseOrder((
+        sort: ChannelSortOption.alphabeticalDesc,
+        favoritesFirst: true,
+      ));
+      await _settle(tester);
+      expect(find.text('Baker'), findsNothing);
+      expectOrder(tester, ['Charlie', 'Able']);
+
+      settings.setLiveTvBrowseOrder((
+        sort: ChannelSortOption.alphabeticalDesc,
+        favoritesFirst: false,
+      ));
+      await _settle(tester);
+      expectOrder(tester, ['Charlie', 'Baker', 'Able']);
+    });
   });
 }

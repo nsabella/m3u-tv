@@ -426,6 +426,37 @@ void main() {
       );
     });
 
+    test('VodInfo.fromXtream parses when a DVR recording was made', () {
+      final info = VodInfo.fromXtream(<String, Object?>{
+        'info': {
+          'dvr_recorded_at': '2026-11-12T19:00:00-07:00',
+          'dvr_channel_name': 'ESPN+ 58',
+        },
+        'movie_data': {'stream_id': 1, 'name': 'Fairfield vs. Seton Hall'},
+      });
+
+      expect(info.recordedAt, DateTime.utc(2026, 11, 13, 2));
+      expect(info.recordedChannelName, 'ESPN+ 58');
+      expect(info.isDvrRecording, isTrue);
+    });
+
+    test('Episode.fromXtream reads the dvr_recording flag', () {
+      final episode = Episode.fromXtream(<String, Object?>{
+        'id': '1',
+        'episode_num': 1,
+        'title': 'Recorded',
+        'dvr_recording': true,
+      });
+      final ordinary = Episode.fromXtream(<String, Object?>{
+        'id': '2',
+        'episode_num': 2,
+        'title': 'Provider',
+      });
+
+      expect(episode.isDvrRecording, isTrue);
+      expect(ordinary.isDvrRecording, isFalse);
+    });
+
     test('VodInfo.fromXtream parses the related array', () {
       final info = VodInfo.fromXtream(<String, Object?>{
         'info': {
@@ -502,6 +533,93 @@ void main() {
         RelatedItem.fromAiostreams(<String, Object?>{'id': 'tmdb:1'}),
         isNull,
       );
+    });
+  });
+
+  group('ContentRequestSearchResult providers (#137)', () {
+    MediaRequestSummary request({int? integrationId}) => MediaRequestSummary(
+      id: 1,
+      type: 'movie',
+      title: 'The Matrix',
+      status: MediaRequestStatus.approved,
+      externalId: '603',
+      integrationId: integrationId,
+    );
+    const active = <MediaRequestStatus>{MediaRequestStatus.approved};
+
+    test('parses each provider with its own availability and seasons', () {
+      final result = ContentRequestSearchResult.fromJson(<String, Object?>{
+        'type': 'series',
+        'external_id': '81189',
+        'integration_id': 2,
+        'integration_name': 'Sonarr UHD',
+        'title': 'Breaking Bad',
+        'providers': [
+          {
+            'integration_id': 1,
+            'integration_name': 'Sonarr HD',
+            'already_available': true,
+            'seasons': [
+              {'season_number': 1, 'has_file': true},
+            ],
+          },
+          {
+            'integration_id': 2,
+            'integration_name': 'Sonarr UHD',
+            'already_available': false,
+            'seasons': [
+              {'season_number': 1, 'has_file': false},
+            ],
+          },
+        ],
+      });
+
+      expect(result.providers.map((p) => p.integrationName), [
+        'Sonarr HD',
+        'Sonarr UHD',
+      ]);
+      expect(result.providers.first.alreadyAvailable, isTrue);
+      expect(result.providers.first.seasons.single.hasFile, isTrue);
+      expect(result.providers.last.seasons.single.hasFile, isFalse);
+    });
+
+    test('falls back to the top-level integration from older editors', () {
+      final result = ContentRequestSearchResult.fromJson(<String, Object?>{
+        'type': 'movie',
+        'external_id': '603',
+        'integration_id': 5,
+        'integration_name': 'Radarr',
+        'title': 'The Matrix',
+        'already_available': true,
+      });
+
+      final provider = result.providers.single;
+      expect(provider.integrationId, 5);
+      expect(provider.integrationName, 'Radarr');
+      expect(provider.alreadyAvailable, isTrue);
+    });
+
+    test('matches requests to their integration; legacy requests to all', () {
+      const result = ContentRequestSearchResult(
+        type: 'movie',
+        externalId: '603',
+        integrationId: 1,
+        integrationName: 'Radarr HD',
+        title: 'The Matrix',
+        providers: [
+          ContentRequestProvider(integrationId: 1, integrationName: 'HD'),
+          ContentRequestProvider(integrationId: 2, integrationName: 'UHD'),
+        ],
+      );
+
+      final onUhd = [request(integrationId: 2)];
+      expect(
+        result.requestableProviders(onUhd, active).single.integrationId,
+        1,
+      );
+
+      final legacy = [request()];
+      expect(result.requestableProviders(legacy, active), isEmpty);
     });
   });
 

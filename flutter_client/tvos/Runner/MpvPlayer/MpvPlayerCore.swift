@@ -169,6 +169,10 @@ final class MpvPlayerCore {
       // ordering avoids a freeze on player exit specific to this VO on tvOS.
       mpv_set_option_string(handle, "avfoundation-composite-osd", "yes")
       mpv_set_option_string(handle, "vo", "avfoundation")
+      // mpv's default title expands media-title on every OSD update, to name
+      // a window and audio stream nothing here uses: a constant one saves
+      // about 2% of player CPU. macOS keeps the default.
+      mpv_set_option_string(handle, "title", "mpv")
       mpv_set_option_string(handle, "hwdec", "videotoolbox")
       mpv_set_option_string(handle, "hwdec-codecs", "all")
       mpv_set_option_string(handle, "hwdec-software-fallback", "yes")
@@ -371,10 +375,36 @@ final class MpvPlayerCore {
     }
   }
 
+  func addExternalSubtitle(uri: String, title: String?, language: String?) {
+    queue.async { [weak self] in
+      guard let self, let handle = self.mpv else { return }
+      var subArgs = ["sub-add", uri, "select"]
+      if let title, !title.isEmpty {
+        subArgs.append(title)
+        if let language, !language.isEmpty {
+          subArgs.append(language)
+        }
+      }
+      self.command(handle, subArgs)
+    }
+  }
+
   func setPlaybackSpeed(_ speed: Double) {
     queue.async { [weak self] in
       guard let self, let handle = self.mpv else { return }
       mpv_set_property_string(handle, "speed", String(speed))
+    }
+  }
+
+  /// Audio or subtitle sync offset: `audio-delay` or `sub-delay`, in
+  /// seconds (positive plays them later). Any other property is ignored.
+  func setSyncOffset(_ property: String, seconds: Double) {
+    guard property == "audio-delay" || property == "sub-delay",
+      seconds.isFinite
+    else { return }
+    queue.async { [weak self] in
+      guard let self, let handle = self.mpv else { return }
+      mpv_set_property_string(handle, property, String(seconds))
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:dpad/dpad.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
+import 'package:m3u_tv/navigation/route_names.dart';
 import 'package:m3u_tv/providers/app_providers.dart';
 import 'package:m3u_tv/services/catalog_db/catalog_codec.dart'
     show kCatalogKindVod;
@@ -15,6 +16,7 @@ import 'package:m3u_tv/shared/app_button.dart';
 import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/catalog_window.dart';
 import 'package:m3u_tv/shared/catalog_window_grid.dart';
+import 'package:m3u_tv/shared/category_open_request.dart';
 import 'package:m3u_tv/shared/formatters.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
@@ -61,7 +63,8 @@ class VodScreen extends ConsumerStatefulWidget {
   ConsumerState<VodScreen> createState() => _VodScreenState();
 }
 
-class _VodScreenState extends ConsumerState<VodScreen> {
+class _VodScreenState extends ConsumerState<VodScreen>
+    with CategoryOpenRequestListener {
   static const double _minPosterCardWidth = 120;
   static const double _maxPosterCardWidth = 220;
   static const _kFavoritesCategoryId = '__FAVORITES__';
@@ -105,6 +108,27 @@ class _VodScreenState extends ConsumerState<VodScreen> {
     widget.favoritesService?.addListener(_onFavoritesChanged);
     unawaited(_loadFavorites());
     _reconfigureWindow();
+    listenForCategoryRequests();
+  }
+
+  @override
+  String get categoryRoute => RouteNames.vod;
+
+  /// Home's View all on a category row: that category, with no search
+  /// narrowing it further.
+  @override
+  void openRequestedCategory(String categoryId) {
+    if (isCategorySelectionGone(
+      categoryId,
+      ref.read(vodCategoriesProvider),
+      favoritesId: _kFavoritesCategoryId,
+    )) {
+      return;
+    }
+    _debounce?.cancel();
+    _query = '';
+    _appliedQuery = '';
+    _onCategorySelected(categoryId);
   }
 
   /// The sort to open with: the persisted VOD sort when the user has opted
@@ -118,18 +142,14 @@ class _VodScreenState extends ConsumerState<VodScreen> {
   /// again once the persisted value resolved) with a visible reorder in
   /// between.
   MediaSortOption _initialSortOption() {
-    final service = ref.read(viewSettingsServiceProvider);
-    if (!service.rememberMediaSortSync) return MediaSortOption.defaultOrder;
-    return service.vodSortOptionSync;
+    return ref.read(viewSettingsServiceProvider).vodBrowseOrder.sort;
   }
 
   /// Favorites First's starting state: the persisted VOD choice under Filter
   /// Persistence, otherwise on. Sync for the same reason as
   /// [_initialSortOption].
   bool _initialFavoritesFirst() {
-    final service = ref.read(viewSettingsServiceProvider);
-    if (!service.rememberMediaSortSync) return true;
-    return service.vodFavoritesFirstSync;
+    return ref.read(viewSettingsServiceProvider).vodBrowseOrder.favoritesFirst;
   }
 
   @override
@@ -566,6 +586,10 @@ class _VodScreenState extends ConsumerState<VodScreen> {
       _favoritesFirst = favoritesFirst;
     });
     _reconfigureWindow();
+    service.setVodBrowseOrder((
+      sort: _sortOption,
+      favoritesFirst: _favoritesFirst,
+    ));
     if (!remember) return;
     if (selected != null) unawaited(service.setVodSortOption(selected));
     if (favoritesFirstChanged) {
