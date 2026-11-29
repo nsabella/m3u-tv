@@ -70,6 +70,7 @@ class PlayerArgs {
     streamUrl: recording.playbackUrl!,
     title: recording.title,
     type: recording.isInProgress ? 'live' : 'vod',
+    inProgressDvr: recording.isInProgress,
     metadata: <String, Object?>{
       'dvr_uuid': recording.uuid,
       'dvr_status': recording.status.name,
