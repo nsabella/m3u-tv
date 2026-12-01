@@ -1028,9 +1028,13 @@ class Media3PlaybackPlugin(
         val containerExtension = metadata?.get("container_extension") as? String
 
         // For live streams, always hint HLS first (Xtream live URLs have no extension).
+        // Catchup (timeshift) URLs end in .ts but the editor redirects to the proxy's HLS
+        // playlist, so without an explicit hint ExoPlayer infers progressive MPEG-TS from
+        // the URI and tries to TS-extract the playlist text -> "Source error".
         // For VOD/series, use the container extension from metadata to avoid format sniffing.
         val mimeType: String? = when {
             isLive -> MimeTypes.APPLICATION_M3U8
+            metadata?.get("catchup") == true -> MimeTypes.APPLICATION_M3U8
             containerExtension != null -> mimeTypeFromExtension(containerExtension)
             else -> null
         }
