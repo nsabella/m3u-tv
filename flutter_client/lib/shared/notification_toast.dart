@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:m3u_tv/services/tv_notification_service.dart';
+import 'package:m3u_tv/shared/app_palette.dart';
 import 'package:m3u_tv/shared/gradient_border_effect.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,11 +22,17 @@ class NotificationToastOverlay extends StatefulWidget {
     super.key,
     required this.child,
     this.onNotificationTap,
+    this.onUserDismiss,
     this.swipeToDismiss = false,
   });
 
   final Widget child;
   final void Function(TvNotificationItem item)? onNotificationTap;
+
+  /// Called when the user swipes or taps a toast away (not when it times
+  /// out, or a caller removes it with
+  /// [NotificationToastOverlayState.dismissById]).
+  final void Function(TvNotificationItem item)? onUserDismiss;
 
   /// Enables swipe-down-to-dismiss on the toast cards. Only meaningful
   /// on touch (phone/tablet) form factors - TV/desktop stay D-pad/mouse
@@ -69,8 +76,9 @@ class NotificationToastOverlayState extends State<NotificationToastOverlay> {
     setState(() => _queue.removeWhere((entry) => entry.item.id == id));
   }
 
-  void _dismiss(_ToastEntry entry) {
+  void _dismiss(_ToastEntry entry, {required bool byUser}) {
     setState(() => _queue.remove(entry));
+    if (byUser) widget.onUserDismiss?.call(entry.item);
   }
 
   @override
@@ -105,7 +113,8 @@ class NotificationToastOverlayState extends State<NotificationToastOverlay> {
                       (entry) => _NotificationToast(
                         key: entry.key,
                         item: entry.item,
-                        onDismiss: () => _dismiss(entry),
+                        onDismiss: ({required byUser}) =>
+                            _dismiss(entry, byUser: byUser),
                         onTap: widget.onNotificationTap != null
                             ? () => widget.onNotificationTap!(entry.item)
                             : null,
@@ -197,7 +206,7 @@ class _NotificationToast extends StatefulWidget {
   });
 
   final TvNotificationItem item;
-  final VoidCallback onDismiss;
+  final void Function({required bool byUser}) onDismiss;
   final VoidCallback? onTap;
   final bool swipeToDismiss;
 
@@ -261,7 +270,7 @@ class _NotificationToastState extends State<_NotificationToast>
 
   void _onProgressStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && !_paused && mounted) {
-      unawaited(_dismissAnimated());
+      unawaited(_dismissAnimated(byUser: false));
     }
   }
 
@@ -301,16 +310,17 @@ class _NotificationToastState extends State<_NotificationToast>
     _progressController.forward();
   }
 
-  Future<void> _dismissAnimated() async {
+  Future<void> _dismissAnimated({required bool byUser}) async {
     if (!mounted) return;
     _progressController.stop();
     await _enterController.reverse();
-    widget.onDismiss();
+    if (!mounted) return;
+    widget.onDismiss(byUser: byUser);
   }
 
   void _handleTap() {
     widget.onTap?.call();
-    unawaited(_dismissAnimated());
+    unawaited(_dismissAnimated(byUser: true));
   }
 
   void _onDragUpdate(DismissUpdateDetails details) {
@@ -411,7 +421,7 @@ class _NotificationToastState extends State<_NotificationToast>
                         gradient: LinearGradient(
                           begin: Alignment.topRight,
                           end: Alignment.bottomLeft,
-                          colors: [scheme.primary, scheme.secondary],
+                          colors: focusGradientColors(context),
                         ),
                       ),
                     ),
@@ -430,7 +440,7 @@ class _NotificationToastState extends State<_NotificationToast>
         // Swipe down, like the floating snackbars that share this slot
         direction: DismissDirection.down,
         onUpdate: _onDragUpdate,
-        onDismissed: (_) => widget.onDismiss(),
+        onDismissed: (_) => widget.onDismiss(byUser: true),
         child: card,
       );
     }

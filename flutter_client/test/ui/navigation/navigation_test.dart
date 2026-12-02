@@ -7,14 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m3u_tv/app/app_shell.dart';
+import 'package:m3u_tv/app/floating_player_host.dart';
 import 'package:m3u_tv/app/navigation_sidebar.dart';
 import 'package:m3u_tv/app/system_ui_policy.dart';
 import 'package:m3u_tv/features/home/home_spotlight_hero.dart';
 import 'package:m3u_tv/features/player/playback_controls.dart';
 import 'package:m3u_tv/features/player/player_screen.dart';
+import 'package:m3u_tv/features/vod/vod_details_screen.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/navigation/app_router.dart';
 import 'package:m3u_tv/navigation/go_router_config.dart';
+import 'package:m3u_tv/navigation/route_names.dart';
 import 'package:m3u_tv/playback/playback_capabilities.dart';
 import 'package:m3u_tv/playback/playback_orchestrator.dart';
 import 'package:m3u_tv/playback/player_adapter.dart';
@@ -31,6 +34,7 @@ import 'package:m3u_tv/services/secure_storage.dart';
 import 'package:m3u_tv/services/view_settings_service.dart';
 import 'package:m3u_tv/services/viewer_service.dart';
 import 'package:m3u_tv/services/xtream_service.dart';
+import 'package:m3u_tv/shared/app_menu_dialog.dart';
 import 'package:m3u_tv/shared/dpad_ink_well.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:m3u_tv/transcoding/transcoding.dart';
@@ -2046,7 +2050,8 @@ void main() {
         await _pumpAppFrame(tester);
         await tester.tap(find.text('Route News').last);
         await _pumpAppFrame(tester);
-        expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+        // The OSD is up: its header shows the close button.
+        expect(find.byIcon(Icons.close), findsOneWidget);
 
         // The key event (Escape here, like goBack) reaches the player and
         // hides its OSD; the popRoute echo of the same press must not then
@@ -2059,7 +2064,7 @@ void main() {
         await _pumpAppFrame(tester);
 
         expect(find.byType(PlayerScreen), findsOneWidget);
-        expect(find.byIcon(Icons.arrow_back), findsNothing);
+        expect(find.byIcon(Icons.close), findsNothing);
 
         // Same pair in the other arrival order, now with the OSD hidden,
         // closes the player exactly once.
@@ -2739,6 +2744,372 @@ void main() {
       await settleEpgRetry(tester);
     });
   });
+
+  group('Floating player', () {
+    Future<AppStateController> connectedAppState() async {
+      final appState = _testAppState(xtreamService: _NavigationXtreamService());
+      await appState.connectXtream(
+        const UserCredentials(
+          server: 'http://example.com',
+          username: 'user',
+          password: 'pass',
+        ),
+      );
+      return appState;
+    }
+
+    Future<void> openPlayer(
+      WidgetTester tester,
+      AppStateController appState, {
+      DeviceType deviceType = DeviceType.tv,
+    }) async {
+      final adapter = _NavigationPlayerAdapter();
+      await tester.pumpWidget(
+        _TestApp(
+          deviceType: deviceType,
+          appState: appState,
+          useProductionPlayer: true,
+          playbackOrchestratorBuilder: () => _testPlaybackOrchestrator(adapter),
+        ),
+      );
+      await _pumpAppFrame(tester);
+      await tester.tap(find.text('Route News').last);
+      await _pumpAppFrame(tester);
+    }
+
+    bool isMinimized(WidgetTester tester) =>
+        tester.widget<PlayerScreen>(find.byType(PlayerScreen)).minimized;
+
+    bool focusIsInPlayer() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      return context?.findAncestorWidgetOfExactType<PlayerScreen>() != null;
+    }
+
+    final nowPlaying = find.byKey(const ValueKey('now-playing'));
+
+    Future<void> focusNowPlaying(WidgetTester tester) async {
+      tester
+          .widget<Focus>(
+            find.descendant(of: nowPlaying, matching: find.byType(Focus)).first,
+          )
+          .focusNode!
+          .requestFocus();
+      await tester.pump();
+    }
+
+    testWidgets(
+      'with Back set to minimize, Back floats the player and the last Back '
+      'brings it back instead of leaving',
+      (tester) async {
+        final appState = await connectedAppState();
+        addTearDown(appState.dispose);
+        await appState.viewSettingsService.setBackMinimizesPlayer(true);
+        await openPlayer(tester, appState);
+        final playerState = tester.state(find.byType(PlayerScreen));
+        final testApp = tester.state<_TestAppState>(find.byType(_TestApp));
+        // The header button minimizes like the Back key, so it keeps the
+        // back arrow rather than the close icon.
+        expect(find.byTooltip('Close'), findsNothing);
+
+        // First Back hides the OSD the player opens with, the second floats
+        // it, on the same PlayerScreen (so the stream never restarts).
+        expect(await testApp.dispatchRouterBack(), isTrue);
+        await tester.pump();
+        expect(isMinimized(tester), isFalse);
+        expect(await testApp.dispatchRouterBack(), isTrue);
+        await _pumpAppFrame(tester);
+
+        expect(isMinimized(tester), isTrue);
+        expect(tester.state(find.byType(PlayerScreen)), same(playerState));
+        expect(focusIsInPlayer(), isFalse);
+        expect(nowPlaying, findsOneWidget);
+
+        for (var i = 0; i < 5 && isMinimized(tester); i++) {
+          expect(await testApp.dispatchRouterBack(), isTrue);
+          await _pumpAppFrame(tester);
+        }
+
+        expect(isMinimized(tester), isFalse);
+        expect(tester.state(find.byType(PlayerScreen)), same(playerState));
+        expect(focusIsInPlayer(), isTrue);
+        expect(nowPlaying, findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    for (final deviceType in [DeviceType.phone, DeviceType.tablet]) {
+      testWidgets(
+        'on $deviceType there is no floating player, even with Back set to '
+        'minimize, so the system PiP keeps working',
+        (tester) async {
+          final appState = await connectedAppState();
+          addTearDown(appState.dispose);
+          await appState.viewSettingsService.setBackMinimizesPlayer(true);
+          await openPlayer(tester, appState, deviceType: deviceType);
+
+          expect(
+            tester.widget<PlayerScreen>(find.byType(PlayerScreen)).onMinimize,
+            isNull,
+          );
+          expect(find.byTooltip('Minimize'), findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+      );
+    }
+
+    testWidgets(
+      'the Minimize button floats the player; Now Playing brings it back, '
+      'and Stop closes it',
+      (tester) async {
+        final appState = await connectedAppState();
+        addTearDown(appState.dispose);
+        await openPlayer(tester, appState);
+        final playerState = tester.state(find.byType(PlayerScreen));
+        final testApp = tester.state<_TestAppState>(find.byType(_TestApp));
+
+        await tester.tap(find.byTooltip('Minimize'));
+        await _pumpAppFrame(tester);
+        expect(isMinimized(tester), isTrue);
+
+        // Back now moves through the app, not the floating player.
+        expect(await testApp.dispatchRouterBack(), isTrue);
+        await _pumpAppFrame(tester);
+        expect(isMinimized(tester), isTrue);
+
+        await tester.tap(nowPlaying);
+        await _pumpAppFrame(tester);
+        expect(isMinimized(tester), isFalse);
+        expect(focusIsInPlayer(), isTrue);
+
+        expect(tester.state(find.byType(PlayerScreen)), same(playerState));
+
+        await tester.tap(find.byTooltip('Minimize'));
+        await _pumpAppFrame(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.mediaStop);
+        await _pumpAppFrame(tester);
+        expect(find.byType(PlayerScreen), findsNothing);
+        expect(nowPlaying, findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    Finder headerIcon(IconData icon) => find.descendant(
+      of: find.byType(PlaybackControls),
+      matching: find.byIcon(icon),
+    );
+
+    testWidgets('by default the header button closes, shown as X', (
+      tester,
+    ) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await openPlayer(tester, appState);
+
+      expect(headerIcon(Icons.arrow_back), findsNothing);
+      await tester.tap(headerIcon(Icons.close));
+      await _pumpAppFrame(tester);
+      expect(find.byType(PlayerScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('with Back set to minimize, the header button minimizes too, '
+        'shown as the back arrow', (tester) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await appState.viewSettingsService.setBackMinimizesPlayer(true);
+      await openPlayer(tester, appState);
+
+      expect(headerIcon(Icons.close), findsNothing);
+      await tester.tap(headerIcon(Icons.arrow_back));
+      await _pumpAppFrame(tester);
+      expect(isMinimized(tester), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Back still stops the player by default', (tester) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await openPlayer(tester, appState);
+      final testApp = tester.state<_TestAppState>(find.byType(_TestApp));
+      // The header button closes, and shows a close icon to say so.
+      expect(find.byTooltip('Close'), findsOneWidget);
+
+      expect(await testApp.dispatchRouterBack(), isTrue);
+      await tester.pump();
+      expect(await testApp.dispatchRouterBack(), isTrue);
+      await _pumpAppFrame(tester);
+
+      expect(find.byType(PlayerScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('on desktop the floating player has Expand and Close', (
+      tester,
+    ) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await openPlayer(tester, appState, deviceType: DeviceType.desktop);
+      final playerState = tester.state(find.byType(PlayerScreen));
+
+      Future<void> tapVideo() async {
+        await tester.tapAt(tester.getCenter(find.byType(PlayerScreen)));
+        await tester.pump();
+      }
+
+      await tester.tap(find.byTooltip('Minimize'));
+      await _pumpAppFrame(tester);
+      expect(isMinimized(tester), isTrue);
+      expect(find.byTooltip('Expand'), findsNothing);
+
+      // A tap only shows or hides the controls; Expand is what expands.
+      await tapVideo();
+      expect(find.byTooltip('Expand'), findsOneWidget);
+      expect(isMinimized(tester), isTrue);
+      await tapVideo();
+      expect(find.byTooltip('Expand'), findsNothing);
+      await tapVideo();
+
+      await tester.tap(find.byTooltip('Expand'));
+      await _pumpAppFrame(tester);
+      expect(isMinimized(tester), isFalse);
+      expect(find.byTooltip('Expand'), findsNothing);
+      expect(tester.state(find.byType(PlayerScreen)), same(playerState));
+
+      // Floating again starts on just the picture.
+      await tester.tap(find.byTooltip('Minimize'));
+      await _pumpAppFrame(tester);
+      expect(find.byTooltip('Close'), findsNothing);
+      await tapVideo();
+      await tester.tap(find.byTooltip('Close'));
+      await _pumpAppFrame(tester);
+      expect(find.byType(PlayerScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets(
+      'with a mouse, Expand and Close show while hovering the video',
+      (
+        tester,
+      ) async {
+        final appState = await connectedAppState();
+        addTearDown(appState.dispose);
+        await openPlayer(tester, appState, deviceType: DeviceType.desktop);
+        await tester.tap(find.byTooltip('Minimize'));
+        await _pumpAppFrame(tester);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(find.byType(PlayerScreen)));
+        await tester.pump();
+        expect(find.byTooltip('Expand'), findsOneWidget);
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        expect(find.byTooltip('Expand'), findsNothing);
+        expect(isMinimized(tester), isTrue);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets('the floating player stays above a VOD details page, and '
+        'Expand closes the page', (tester) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await openPlayer(tester, appState, deviceType: DeviceType.desktop);
+      final playerState = tester.state(find.byType(PlayerScreen));
+
+      await tester.tap(find.byTooltip('Minimize'));
+      await _pumpAppFrame(tester);
+      unawaited(
+        GoRouter.of(tester.element(find.byType(AppShell))).push(
+          RouteNames.vodDetailsFor(201),
+          extra: const VodItem(
+            id: 201,
+            name: 'Route Movie',
+            streamUrl: 'http://example.com/movie/201.mp4',
+            containerExtension: 'mp4',
+            categoryId: 'vod',
+          ),
+        ),
+      );
+      await _pumpAppFrame(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(VodDetailsScreen), findsOneWidget);
+
+      // Still the same player, and on top: a tap on it reaches it rather
+      // than the page.
+      expect(tester.state(find.byType(PlayerScreen)), same(playerState));
+      await tester.tapAt(tester.getCenter(find.byType(PlayerScreen)));
+      await tester.pump();
+      expect(find.byTooltip('Expand'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Expand'));
+      await _pumpAppFrame(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(isMinimized(tester), isFalse);
+      expect(find.byType(VodDetailsScreen), findsNothing);
+      expect(tester.state(find.byType(PlayerScreen)), same(playerState));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('TV has no floating buttons; holding Select on Now Playing '
+        'asks before closing', (tester) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await openPlayer(tester, appState);
+
+      await tester.tap(find.byTooltip('Minimize'));
+      await _pumpAppFrame(tester);
+      expect(find.byTooltip('Expand'), findsNothing);
+
+      await focusNowPlaying(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+      await _pumpAppFrame(tester);
+
+      // A hold opens the menu without acting on its own.
+      expect(isMinimized(tester), isTrue);
+      expect(find.byType(AppMenuDialog), findsOneWidget);
+      await tester.tap(find.text('Close').last);
+      await _pumpAppFrame(tester);
+      await _pumpAppFrame(tester);
+
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(find.byType(AppMenuDialog), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a short Select on Now Playing expands; its menu can too', (
+      tester,
+    ) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await openPlayer(tester, appState);
+
+      await tester.tap(find.byTooltip('Minimize'));
+      await _pumpAppFrame(tester);
+      await focusNowPlaying(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await _pumpAppFrame(tester);
+      expect(isMinimized(tester), isFalse);
+      expect(find.byType(AppMenuDialog), findsNothing);
+
+      await tester.tap(find.byTooltip('Minimize'));
+      await _pumpAppFrame(tester);
+      await tester.longPress(nowPlaying);
+      await _pumpAppFrame(tester);
+      expect(find.byType(AppMenuDialog), findsOneWidget);
+      await tester.tap(find.text('Expand').last);
+      await _pumpAppFrame(tester);
+      await _pumpAppFrame(tester);
+
+      expect(isMinimized(tester), isFalse);
+      expect(focusIsInPlayer(), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
 }
 
 Finder _sidebarText(String label) {
@@ -2872,6 +3243,8 @@ class _TestAppState extends State<_TestApp> {
         title: 'M3U TV Test',
         theme: ThemeData.dark(useMaterial3: true),
         routerConfig: _router,
+        builder: (context, child) =>
+            FloatingPlayerHost(child: child ?? const SizedBox.shrink()),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
       ),

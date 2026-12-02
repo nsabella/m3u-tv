@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:m3u_tv/features/player/player_screen.dart';
+import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/navigation/app_router.dart';
 import 'package:m3u_tv/playback/desktop_libmpv_backend.dart';
 import 'package:m3u_tv/playback/playback_capabilities.dart';
@@ -60,6 +61,8 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             home: PlayerScreen(
               args: const PlayerArgs(
                 streamUrl: 'https://provider.example/live/unsupported.ts',
@@ -1708,6 +1711,52 @@ void main() {
         );
 
         await subscription.cancel();
+        await orchestrator.dispose();
+      },
+    );
+
+    test(
+      'vod_retry: a mid-playback retry resumes where playback got to',
+      () async {
+        final media3 = _PolicyPlayerAdapter(
+          capabilities: PlaybackCapabilities.androidExoPlayer,
+        );
+        final orchestrator = PlaybackOrchestrator(
+          platform: PlaybackPlatform.android,
+          adapters: <PlaybackBackend, PlayerAdapter>{
+            PlaybackBackend.androidExoPlayer: media3,
+          },
+          transcodeGateway: _PolicyTranscodeGateway(),
+          retryDelay: Duration.zero,
+        );
+
+        await orchestrator.open(
+          const PlaybackSource(
+            uri: 'https://provider.example/movie/film.mkv',
+            startPosition: Duration(seconds: 86),
+          ),
+        );
+        media3.emitError(
+          const PlaybackError(
+            backend: PlaybackBackend.androidExoPlayer,
+            message: 'Playback stayed buffering for 15s',
+            code: 'network_unavailable',
+            recoverable: true,
+            position: Duration(hours: 1),
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(media3.loadedSources, hasLength(2));
+        expect(
+          media3.loadedSources.first.startPosition,
+          const Duration(seconds: 86),
+        );
+        expect(
+          media3.loadedSources.last.startPosition,
+          const Duration(hours: 1),
+        );
+
         await orchestrator.dispose();
       },
     );

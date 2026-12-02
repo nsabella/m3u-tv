@@ -15,10 +15,13 @@ import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/epg_service.dart';
 import 'package:m3u_tv/services/view_settings_service.dart'
     show ChannelColumnLayout, EpgPreviewPlayback, EpgStartView, OptimizeFor;
+import 'package:m3u_tv/shared/app_icon.dart';
+import 'package:m3u_tv/shared/app_palette.dart';
 import 'package:m3u_tv/shared/cached_media_thumbnail.dart';
 import 'package:m3u_tv/shared/catchup_badge.dart';
 import 'package:m3u_tv/shared/channel_rows.dart';
 import 'package:m3u_tv/shared/day_toolbar.dart';
+import 'package:m3u_tv/shared/dpad_tab_bar.dart' show isDesktopPlatform;
 import 'package:m3u_tv/shared/draggable_text.dart';
 import 'package:m3u_tv/shared/epg_icon_pill.dart';
 import 'package:m3u_tv/shared/gradient_border_effect.dart';
@@ -696,8 +699,12 @@ class TimelineEpgViewState extends State<TimelineEpgView> {
     if (row < 0 || row >= widget.channels.length) return const [];
     final channel = widget.channels[row];
     if (channel == null) return const [];
-    return EpgGuideNavigation.inWindow(
-      widget.epgService.programsForChannel(channel),
+    return EpgGuideNavigation.withGapsFilled(
+      EpgGuideNavigation.inWindow(
+        widget.epgService.programsForChannel(channel),
+        _windowStart,
+        _windowEnd,
+      ),
       _windowStart,
       _windowEnd,
     );
@@ -1255,6 +1262,7 @@ class TimelineEpgViewState extends State<TimelineEpgView> {
   Widget _buildGuide(BuildContext context, _GuideMetrics m) {
     final totalWidth = _totalWidth(m);
     final hCtrl = _hCtrl;
+    final showChannelScrollbar = isDesktopPlatform(context);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -1278,59 +1286,73 @@ class TimelineEpgViewState extends State<TimelineEpgView> {
           viewportInsets: EdgeInsets.only(
             left: m.channelColumnWidth,
             top: m.rulerHeight,
+            right: showChannelScrollbar ? _channelScrollbarGutter : 0,
           ),
           child: Stack(
             children: [
               Positioned.fill(
-                child: SingleChildScrollView(
-                  controller: hCtrl,
-                  scrollDirection: Axis.horizontal,
-                  physics: const ClampingScrollPhysics(),
-                  child: SizedBox(
-                    width: m.channelColumnWidth + totalWidth,
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          height: m.rulerHeight,
-                          child: Stack(
-                            children: [
-                              Positioned(
-                                left: m.channelColumnWidth,
-                                top: 0,
-                                bottom: 0,
-                                width: totalWidth,
-                                child: _TimeRuler(
-                                  windowStart: _windowStart,
-                                  windowEnd: _windowEnd,
-                                  pxPerMinute: m.pxPerMinute,
+                child: _maybeChannelScrollbar(
+                  context: context,
+                  enabled: showChannelScrollbar,
+                  metrics: m,
+                  child: SingleChildScrollView(
+                    controller: hCtrl,
+                    scrollDirection: Axis.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                    child: SizedBox(
+                      width: m.channelColumnWidth + totalWidth,
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: m.rulerHeight,
+                            child: Stack(
+                              children: [
+                                Positioned(
+                                  left: m.channelColumnWidth,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: totalWidth,
+                                  child: _TimeRuler(
+                                    windowStart: _windowStart,
+                                    windowEnd: _windowEnd,
+                                    pxPerMinute: m.pxPerMinute,
+                                  ),
                                 ),
-                              ),
-                              Positioned(
-                                left: 0,
-                                top: 0,
-                                bottom: 0,
-                                width: m.channelColumnWidth,
-                                child: _PinnedToViewport(
-                                  controller: hCtrl,
-                                  child: _RulerCorner(now: _now),
+                                Positioned(
+                                  left: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: m.channelColumnWidth,
+                                  child: _PinnedToViewport(
+                                    controller: hCtrl,
+                                    child: _RulerCorner(now: _now),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: ListView.builder(
-                            controller: _vCtrl,
-                            itemCount: widget.channels.length,
-                            itemExtent: m.rowHeight,
-                            scrollCacheExtent: ScrollCacheExtent.pixels(
-                              m.rowHeight * 10,
+                              ],
                             ),
-                            itemBuilder: (context, index) =>
-                                _buildRow(context, index, m, totalWidth),
                           ),
-                        ),
-                      ],
+                          Expanded(
+                            // The desktop default scrollbar would sit at the
+                            // far end of the horizontal timeline, off screen;
+                            // the guide draws its own pinned to the viewport.
+                            child: ScrollConfiguration(
+                              behavior: ScrollConfiguration.of(
+                                context,
+                              ).copyWith(scrollbars: false),
+                              child: ListView.builder(
+                                controller: _vCtrl,
+                                itemCount: widget.channels.length,
+                                itemExtent: m.rowHeight,
+                                scrollCacheExtent: ScrollCacheExtent.pixels(
+                                  m.rowHeight * 10,
+                                ),
+                                itemBuilder: (context, index) =>
+                                    _buildRow(context, index, m, totalWidth),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1348,6 +1370,41 @@ class TimelineEpgViewState extends State<TimelineEpgView> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Width kept clear on the right for the channel scrollbar, so the hover
+  /// paging arrow doesn't sit on top of the thumb.
+  static const double _channelScrollbarGutter = 12;
+
+  /// Desktop mouse users get a draggable channel scrollbar on the viewport's
+  /// right edge (#360). Only notifications from the nested vertical channel
+  /// list drive it, not the horizontal timeline that wraps it.
+  Widget _maybeChannelScrollbar({
+    required BuildContext context,
+    required bool enabled,
+    required _GuideMetrics metrics,
+    required Widget child,
+  }) {
+    if (!enabled) return child;
+    // Scrollbar insets its track by the ambient MediaQuery padding; set it
+    // to the ruler height so the track starts below the time ruler, then
+    // hand the guide its original MediaQuery back.
+    final mediaQuery = MediaQuery.of(context);
+    return MediaQuery(
+      data: mediaQuery.copyWith(
+        padding: EdgeInsets.only(top: metrics.rulerHeight),
+      ),
+      child: Scrollbar(
+        controller: _vCtrl,
+        thumbVisibility: true,
+        trackVisibility: true,
+        interactive: true,
+        notificationPredicate: (notification) =>
+            notification.depth == 1 &&
+            notification.metrics.axis == Axis.vertical,
+        child: MediaQuery(data: mediaQuery, child: child),
       ),
     );
   }
@@ -1716,8 +1773,12 @@ class _GuideRowState extends State<_GuideRow> {
             hCtrl: widget.hCtrl,
             now: widget.now,
             compact: m.compact,
-            canReplay: EpgService.canReplay(catchupDays, program, widget.now),
-            recordingState: widget.recordingStateFor(program),
+            canReplay:
+                !program.isPlaceholder &&
+                EpgService.canReplay(catchupDays, program, widget.now),
+            recordingState: program.isPlaceholder
+                ? EpgRecordingState.none
+                : widget.recordingStateFor(program),
             focused: showCursor && cursor.isOn(program),
             onTap: () => widget.onProgramTap(program),
             onLongPress: widget.onProgramLongPress == null
@@ -1948,7 +2009,6 @@ class _CursorRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return IgnorePointer(
       child: CustomPaint(
         key: const ValueKey('timeline-cursor'),
@@ -1958,7 +2018,7 @@ class _CursorRing extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [colorScheme.primary, colorScheme.secondary],
+            colors: focusGradientColors(context),
           ),
         ),
       ),
@@ -2105,7 +2165,7 @@ class _ProgramCell extends StatelessWidget {
                                   borderColor: colorScheme.tertiary.withValues(
                                     alpha: 0.55,
                                   ),
-                                  child: Icon(
+                                  child: AppIcon(
                                     Icons.replay_rounded,
                                     size: 12,
                                     color: colorScheme.onTertiaryContainer,
@@ -2325,7 +2385,7 @@ class _ChannelCell extends StatelessWidget {
 
   Widget _logo(double size) {
     final url = channel.logoUrl;
-    final fallback = Icon(Icons.tv, size: size * 0.8);
+    final fallback = AppIcon(Icons.tv, size: size * 0.8);
     if (url == null || url.isEmpty) return fallback;
     return CachedMediaThumbnail(
       url: url,

@@ -36,6 +36,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navSettings => '设置';
 
   @override
+  String get navNowPlaying => '正在播放';
+
+  @override
   String get navMore => '更多';
 
   @override
@@ -324,6 +327,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get epgKeyHoldOk => '长按确定';
 
   @override
+  String epgSweepCompactLabel(int percent) {
+    return '节目指南 $percent%';
+  }
+
+  @override
   String get epgSweepLoadingTitle => '正在加载节目指南';
 
   @override
@@ -347,6 +355,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playerStartFromBeginning => '从头开始';
+
+  @override
+  String get playerWatchLive => '观看直播';
+
+  @override
+  String get dvrRecordingInProgress => '正在录制';
+
+  @override
+  String get dvrFinishing => '正在完成录制…';
+
+  @override
+  String get dvrStreamStopped => '此录制内容的播放已停止。';
 
   @override
   String get playerPlay => '播放';
@@ -477,6 +497,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSectionDisplay => '显示';
+
+  @override
+  String get settingsSectionAndroidHomeScreen => 'Android TV 主屏幕';
+
+  @override
+  String get settingsAndroidHomeWatchNext => '继续观看';
+
+  @override
+  String get settingsAndroidHomeWatchNextHint =>
+      '在主屏幕上以 M3U TV 行的形式显示继续观看（包括即将播放的剧集），同时显示在“接下来观看”行中，并带有进度条。';
+
+  @override
+  String get settingsAndroidHomeOnNow => '“正在播出”频道';
+
+  @override
+  String get settingsAndroidHomeOnNowHint =>
+      '在主屏幕添加一行，按你的直播电视排序显示直播频道及其正在播出的节目。应用关闭时也会保持更新。';
+
+  @override
+  String get settingsAndroidHomeSports => '体育频道';
+
+  @override
+  String get settingsAndroidHomeSportsHint =>
+      '在主屏幕添加一行，显示你的频道今天转播的比赛，与首页的体育行一致。';
 
   @override
   String get settingsSectionFilters => '筛选';
@@ -828,7 +872,65 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsAppViewRelease => '查看版本';
+  String get appUpdateTitle => '更新 M3U TV';
+
+  @override
+  String get appUpdateInstall => '安装更新';
+
+  @override
+  String appUpdateNoticeInstallBody(String version) {
+    return '版本 $version 已就绪。选择以下载并安装。';
+  }
+
+  @override
+  String get appUpdatePermissionMessage =>
+      'M3U TV 需要安装应用的权限才能自我更新。请打开设置，允许 M3U TV 安装未知应用，然后返回此处。';
+
+  @override
+  String get appUpdateOpenSettings => '打开设置';
+
+  @override
+  String appUpdateDownloading(String version) {
+    return '正在下载版本 $version...';
+  }
+
+  @override
+  String appUpdateProgress(String received, String total) {
+    return '$received / $total MB';
+  }
+
+  @override
+  String appUpdateProgressUnknown(String received) {
+    return '$received MB';
+  }
+
+  @override
+  String get appUpdateConfirm =>
+      '在 Android 提示时确认更新。安装期间 M3U TV 将关闭；完成后重新打开即可使用新版本。';
+
+  @override
+  String get appUpdateRetry => '重试';
+
+  @override
+  String get appUpdateDownloadFailed => '下载失败。请检查网络连接后重试。';
+
+  @override
+  String get appUpdateChecksumFailed => '下载内容与发布的校验和不符，已丢弃。请重试。';
+
+  @override
+  String get appUpdateCancelled => '更新已取消。';
+
+  @override
+  String get appUpdateConflict =>
+      '此 M3U TV 是从其他来源（例如 Google Play）安装的，Android 无法直接更新。请先卸载，再从 GitHub 安装最新版本。';
+
+  @override
+  String get appUpdateStorage => '可用空间不足，无法安装更新。';
+
+  @override
+  String appUpdateInstallFailed(String reason) {
+    return '无法安装更新：$reason';
+  }
 
   @override
   String get settingsAppScanQr => '扫描以在手机上打开';
@@ -863,9 +965,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsReleaseNotesUpToDate => '你使用的是最新版本';
-
-  @override
-  String get settingsReleaseNotesViewOnGithub => '在 GitHub 上查看全部';
 
   @override
   String get settingsReleaseNotesNoneForVersion => '此版本没有说明。';
@@ -988,6 +1087,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get homeUpNext => '即将播放';
+
+  @override
+  String get homeScreenOnNowChannel => '正在播出';
+
+  @override
+  String homeScreenOnNowDescription(String channel, String start, String end) {
+    return '$channel · $start - $end';
+  }
 
   @override
   String get continueWatchingItemUnavailable => '该内容已不可用';
@@ -1521,6 +1628,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerExitFullscreen => '退出全屏';
 
   @override
+  String get playerMinimize => '最小化';
+
+  @override
+  String get playerExpand => '放大';
+
+  @override
   String get playerSeekUnavailableTranscoding => '转码时无法跳转进度';
 
   @override
@@ -1868,6 +1981,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsEpgPreviewPlaybackClickToPreview => '按 OK 键预览';
 
   @override
+  String get settingsGuideSyncIndicator => '节目指南同步进度';
+
+  @override
+  String get settingsGuideSyncIndicatorFull => '完整通知';
+
+  @override
+  String get settingsGuideSyncIndicatorCompact => '紧凑';
+
+  @override
+  String get settingsGuideSyncIndicatorOff => '关闭';
+
+  @override
   String get settingsEpgPreviewDelay => '预览延迟';
 
   @override
@@ -1939,6 +2064,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsHomeScreenStyleRich => '聚光灯';
 
   @override
+  String get settingsMobileHomeSpotlight => '首页聚光灯';
+
+  @override
+  String get settingsMobileHomeSpotlightSubtitle => '在首页顶部滑动浏览精选内容';
+
+  @override
   String get settingsSectionPlayer => '播放器';
 
   @override
@@ -1976,6 +2107,13 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get settingsHideOverlayOnStartHint =>
       '播放开始时只显示画面，不显示控制栏和频道信息。按任意按键或轻触屏幕即可显示。';
+
+  @override
+  String get settingsBackMinimizesPlayer => '返回键最小化播放器';
+
+  @override
+  String get settingsBackMinimizesPlayerHint =>
+      '按返回键时将播放缩小为悬浮窗口，可继续浏览，而不是停止播放。关闭悬浮窗口即可停止播放。';
 
   @override
   String get settingsBackgroundAudio => '后台音频';
@@ -2034,6 +2172,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsFontSizeVeryLarge => '特大';
+
+  @override
+  String get settingsColorTheme => '颜色主题';
+
+  @override
+  String get settingsColorThemePreview => '预览';
+
+  @override
+  String get settingsColorThemePresets => '预设';
+
+  @override
+  String get settingsColorThemeTv => 'M3U TV';
+
+  @override
+  String get settingsColorThemeEditor => 'M3U Editor';
+
+  @override
+  String get settingsColorThemeProxy => 'M3U Proxy';
+
+  @override
+  String get settingsColorThemeOled => 'OLED 纯黑';
+
+  @override
+  String get settingsColorThemeDracula => '德古拉';
+
+  @override
+  String get settingsColorThemeCyberpunk => '赛博朋克';
+
+  @override
+  String get settingsColorPrimary => '主色';
+
+  @override
+  String get settingsColorIcons => '图标';
+
+  @override
+  String get settingsColorSecondary => '辅助色';
+
+  @override
+  String get settingsColorSelected => '选中';
+
+  @override
+  String get settingsColorSurface => '表面';
+
+  @override
+  String get settingsColorCard => '卡片';
 
   @override
   String get personDetailsFilmography => '作品年表';
@@ -2577,4 +2760,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get carPlaySignInHint => '在 iPhone 上打开 M3U TV 进行登录。';
+
+  @override
+  String get homeSpotlightMoreInfo => '更多信息';
 }

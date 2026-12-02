@@ -6,7 +6,9 @@ import 'package:m3u_tv/providers/app_providers.dart';
 import 'package:m3u_tv/services/app_version_service.dart' show AppUpdateNotice;
 import 'package:m3u_tv/services/tv_notification_store.dart'
     show StoredTvNotification, TvNotificationChannel, TvNotificationStore;
+import 'package:m3u_tv/shared/apk_update_dialog.dart';
 import 'package:m3u_tv/shared/app_button.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/dpad_ink_well.dart';
 import 'package:m3u_tv/shared/dpad_tab_bar.dart';
@@ -184,7 +186,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         if (appUpdate != null) ...[
           _AppUpdateTile(
             notice: appUpdate,
-            onTap: () => widget.onMarkAppUpdateRead?.call(),
+            onTap: () {
+              final markRead = widget.onMarkAppUpdateRead;
+              if (markRead != null) unawaited(markRead());
+              final release = appUpdate.release;
+              if (release != null) {
+                unawaited(showApkUpdateDialog(context, release));
+              }
+            },
           ),
           const SizedBox(height: 8),
         ],
@@ -300,7 +309,7 @@ class _ChannelFilterChip extends StatelessWidget {
       onTap: onTap,
       effects: _effects,
       color: isSelected
-          ? colorScheme.secondaryContainer
+          ? colorScheme.primaryContainer
           : colorScheme.surfaceContainerHigh,
       borderRadius: _radius,
       child: Padding(
@@ -308,11 +317,11 @@ class _ChannelFilterChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            AppIcon(
               isSelected ? Icons.check : Icons.add,
               size: 16,
               color: isSelected
-                  ? colorScheme.onSecondaryContainer
+                  ? colorScheme.onPrimaryContainer
                   : colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 4),
@@ -320,7 +329,7 @@ class _ChannelFilterChip extends StatelessWidget {
               label,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
                 color: isSelected
-                    ? colorScheme.onSecondaryContainer
+                    ? colorScheme.onPrimaryContainer
                     : colorScheme.onSurfaceVariant,
               ),
             ),
@@ -334,7 +343,8 @@ class _ChannelFilterChip extends StatelessWidget {
 // ── App update tile ──────────────────────────────────────────────────────────
 
 /// A newer app release, pinned above the server notifications while it stays
-/// uninstalled. Selecting it marks it read, clearing the bell badge.
+/// uninstalled. Selecting it marks it read, clearing the bell badge, and on a
+/// sideloaded APK also starts the in-app update.
 class _AppUpdateTile extends StatelessWidget {
   const _AppUpdateTile({required this.notice, required this.onTap});
 
@@ -356,17 +366,28 @@ class _AppUpdateTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         child: ListTile(
-          leading: Icon(Icons.system_update, color: theme.colorScheme.primary),
+          leading: AppIcon(
+            Icons.system_update,
+            color: theme.colorScheme.primary,
+          ),
           title: Text(
             l.settingsAppUpdateNoticeTitle,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: notice.isRead ? FontWeight.normal : FontWeight.w700,
             ),
           ),
-          subtitle: Text(l.settingsAppUpdateNoticeBody(notice.version)),
+          subtitle: Text(
+            notice.release == null
+                ? l.settingsAppUpdateNoticeBody(notice.version)
+                : l.appUpdateNoticeInstallBody(notice.version),
+          ),
           trailing: notice.isRead
               ? null
-              : Icon(Icons.circle, size: 10, color: theme.colorScheme.primary),
+              : AppIcon(
+                  Icons.circle,
+                  size: 10,
+                  color: theme.colorScheme.primary,
+                ),
         ),
       ),
     );
@@ -425,7 +446,7 @@ class _NotificationTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         child: ListTile(
-          leading: Icon(icon, color: color),
+          leading: AppIcon(icon, color: color),
           title: Text(
             item.title,
             style: theme.textTheme.titleMedium?.copyWith(
@@ -449,7 +470,11 @@ class _NotificationTile extends StatelessWidget {
           ),
           trailing: notification.isRead
               ? null
-              : Icon(Icons.circle, size: 10, color: theme.colorScheme.primary),
+              : AppIcon(
+                  Icons.circle,
+                  size: 10,
+                  color: theme.colorScheme.primary,
+                ),
         ),
       ),
     );

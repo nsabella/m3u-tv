@@ -10,6 +10,7 @@ import 'package:m3u_tv/services/device_pairing_service.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/saved_playlists_service.dart';
 import 'package:m3u_tv/shared/app_button.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/app_modal.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
@@ -179,6 +180,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
       context,
       title: (context) => AppLocalizations.of(context).settingsAddPlaylist,
       onBack: widget.onBack,
+      // The form's tabs each pad their own content.
+      padBody: false,
       builder: (_) => _AddPlaylistBody(
         onAdd: widget.playlists.onSwitch,
         onPaired: _service.adoptPaired,
@@ -221,7 +224,10 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                       icon: Icons.playlist_play,
                       autofocus: i == 0,
                       trailing: saved[i].id == activeId
-                          ? Icon(Icons.check, color: theme.colorScheme.primary)
+                          ? AppIcon(
+                              Icons.check,
+                              color: theme.colorScheme.primary,
+                            )
                           : const SettingsChevron(),
                       onTap: () => unawaited(
                         _openOptions(

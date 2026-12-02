@@ -5,6 +5,7 @@ import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/app_menu_dialog.dart';
 import 'package:m3u_tv/shared/app_modal.dart';
 import 'package:m3u_tv/shared/app_page_route.dart';
+import 'package:m3u_tv/shared/app_palette.dart';
 import 'package:m3u_tv/shared/app_switch.dart';
 import 'package:m3u_tv/shared/app_top_bar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -113,6 +114,32 @@ void main() {
     expect(changedTo, isTrue);
   });
 
+  testWidgets('AppSwitch keeps its thumb color on hover and focus', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: const ColorScheme.dark(
+            onPrimary: Colors.white,
+            primaryContainer: Color(0xFFec003f),
+          ),
+        ),
+        home: Scaffold(body: AppSwitch(value: true, onChanged: (_) {})),
+      ),
+    );
+    final thumb = tester.widget<Switch>(find.byType(Switch)).thumbColor!;
+    for (final state in [WidgetState.hovered, WidgetState.focused]) {
+      expect(thumb.resolve({WidgetState.selected, state}), Colors.white);
+    }
+    expect(
+      tester.widget<Switch>(find.byType(Switch)).overlayColor!.resolve({
+        WidgetState.hovered,
+      }),
+      Colors.transparent,
+    );
+  });
+
   testWidgets('appPageRoute slides an opaque page in from the right', (
     tester,
   ) async {
@@ -144,7 +171,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byWidgetPredicate(
-        (w) => w is ColoredBox && w.color == kAppPageBackground,
+        (w) => w is ColoredBox && w.color == AppPalette.tv.background,
       ),
       findsOneWidget,
     );

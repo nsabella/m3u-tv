@@ -4,6 +4,7 @@ import 'package:m3u_tv/navigation/route_names.dart';
 import 'package:m3u_tv/services/client_config.dart';
 import 'package:m3u_tv/services/home_screen_config.dart';
 import 'package:m3u_tv/services/persistent_store.dart';
+import 'package:m3u_tv/shared/app_palette.dart';
 import 'package:m3u_tv/shared/host_platform.dart';
 
 /// Which top-level screen the app opens on a fresh launch. Defaults to Home;
@@ -115,6 +116,28 @@ enum EpgPreviewPlayback {
       EpgPreviewPlayback.values.firstWhere(
         (mode) => mode.value == value,
         orElse: () => EpgPreviewPlayback.off,
+      );
+}
+
+/// How the background guide sync (Xtream EPG sweep) shows its progress.
+enum GuideSyncIndicator {
+  /// The progress toast stays up until the sync finishes.
+  full('full'),
+
+  /// A small indicator only (a thin bar on touch devices, a corner pill on
+  /// TV/desktop), never the toast.
+  compact('compact'),
+
+  /// Nothing is shown; the sync still runs.
+  off('off');
+
+  const GuideSyncIndicator(this.value);
+  final String value;
+
+  static GuideSyncIndicator fromValue(String? value) =>
+      GuideSyncIndicator.values.firstWhere(
+        (mode) => mode.value == value,
+        orElse: () => GuideSyncIndicator.compact,
       );
 }
 
@@ -261,6 +284,7 @@ class ViewSettingsService extends ChangeNotifier {
   /// Choices offered for [epgPreviewDelay], in seconds.
   static const epgPreviewDelayOptions = <int>[2, 3, 5, 8, 10];
   static const defaultEpgPreviewDelaySeconds = 5;
+  static const guideSyncIndicatorKey = 'm3ue_tv_guide_sync_indicator';
   static const hdrEnabledKey = 'm3ue_tv_hdr_enabled';
   static const rememberMediaSortKey = 'm3ue_tv_remember_vod_sort';
   static const vodSortOptionKey = 'm3ue_tv_vod_sort_option';
@@ -272,16 +296,22 @@ class ViewSettingsService extends ChangeNotifier {
   static const matchRefreshRateKey = 'm3ue_tv_match_refresh_rate';
   static const deinterlaceKey = 'm3ue_tv_deinterlace';
   static const hideOverlayOnStartKey = 'm3ue_tv_hide_overlay_on_start';
+  static const backMinimizesPlayerKey = 'm3ue_tv_back_minimizes_player';
   static const prebufferLiveKey = 'm3ue_tv_prebuffer_live';
   static const backgroundAudioKey = 'm3ue_tv_background_audio';
+  static const androidHomeWatchNextKey = 'm3ue_tv_android_home_watch_next';
+  static const androidHomeOnNowKey = 'm3ue_tv_android_home_on_now';
+  static const androidHomeSportsKey = 'm3ue_tv_android_home_sports';
   static const vodPlayerKey = 'm3ue_tv_vod_player';
   static const showPlaybackDiagnosticsKey = 'm3ue_tv_show_playback_diagnostics';
   static const defaultStartPageKey = 'm3ue_tv_default_start_page';
   static const homeScreenStyleKey = 'm3ue_tv_home_screen_style';
+  static const mobileHomeSpotlightKey = 'm3ue_tv_mobile_home_spotlight';
   static const navLayoutKey = 'm3ue_tv_nav_layout';
   static const windowBoundsKey = 'm3ue_tv_window_bounds';
   static const optimizeForKey = 'm3ue_tv_optimize_for';
   static const fontSizeKey = 'm3ue_tv_font_size';
+  static const colorPaletteKey = 'm3ue_tv_color_palette';
   static const navigationSoundEnabledKey = 'm3ue_tv_navigation_sound_enabled';
   static const volumeKey = 'm3ue_tv_volume';
 
@@ -308,6 +338,10 @@ class ViewSettingsService extends ChangeNotifier {
       storageKey: homeScreenStyleKey,
       accepts: _oneOf(HomeScreenStyle.values.map((style) => style.value)),
     ),
+    'mobile_home_spotlight': (
+      storageKey: mobileHomeSpotlightKey,
+      accepts: _isBool,
+    ),
     'live_tv_layout': (
       storageKey: liveTvLayoutKey,
       accepts: _oneOf(LiveTvLayout.values.map((layout) => layout.value)),
@@ -327,6 +361,10 @@ class ViewSettingsService extends ChangeNotifier {
     'epg_preview_delay_seconds': (
       storageKey: epgPreviewDelayKey,
       accepts: _oneOf(epgPreviewDelayOptions),
+    ),
+    'guide_sync_indicator': (
+      storageKey: guideSyncIndicatorKey,
+      accepts: _oneOf(GuideSyncIndicator.values.map((mode) => mode.value)),
     ),
     'remember_media_sort': (storageKey: rememberMediaSortKey, accepts: _isBool),
     'vod_sort_option': (
@@ -362,9 +400,34 @@ class ViewSettingsService extends ChangeNotifier {
       storageKey: showPlaybackDiagnosticsKey,
       accepts: _isBool,
     ),
+    'hide_overlay_on_start': (
+      storageKey: hideOverlayOnStartKey,
+      accepts: _isBool,
+    ),
+    'back_minimizes_player': (
+      storageKey: backMinimizesPlayerKey,
+      accepts: _isBool,
+    ),
+    'background_audio': (storageKey: backgroundAudioKey, accepts: _isBool),
+    'android_home_watch_next': (
+      storageKey: androidHomeWatchNextKey,
+      accepts: _isBool,
+    ),
+    'android_home_on_now': (
+      storageKey: androidHomeOnNowKey,
+      accepts: _isBool,
+    ),
+    'android_home_sports': (
+      storageKey: androidHomeSportsKey,
+      accepts: _isBool,
+    ),
     'navigation_sound_enabled': (
       storageKey: navigationSoundEnabledKey,
       accepts: _isBool,
+    ),
+    'color_palette': (
+      storageKey: colorPaletteKey,
+      accepts: _oneOf(AppPalette.values.map((palette) => palette.value)),
     ),
   };
 
@@ -542,6 +605,23 @@ class ViewSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether touch layouts (phone/tablet) show a swipeable spotlight
+  /// carousel at the top of Home. Separate from [homeScreenStyle], which only
+  /// TV/desktop read. Defaults off.
+  Future<bool> mobileHomeSpotlight() async {
+    final raw = await _readResolved(mobileHomeSpotlightKey);
+    return raw as bool? ?? false;
+  }
+
+  /// Synchronous access to the in-memory cached carousel setting.
+  bool get mobileHomeSpotlightSync =>
+      (_cached(mobileHomeSpotlightKey) as bool?) ?? false;
+
+  Future<void> setMobileHomeSpotlight(bool enabled) async {
+    await _write(mobileHomeSpotlightKey, enabled);
+    notifyListeners();
+  }
+
   Future<NavLayout> navLayout() async =>
       NavLayout.fromJson(_resolveNavLayout(await _read(navLayoutKey)));
 
@@ -597,6 +677,20 @@ class ViewSettingsService extends ChangeNotifier {
 
   Future<void> setEpgPreviewPlayback(EpgPreviewPlayback mode) async {
     await _write(epgPreviewPlaybackKey, mode.value);
+    notifyListeners();
+  }
+
+  Future<GuideSyncIndicator> guideSyncIndicator() async {
+    final raw = await _readResolved(guideSyncIndicatorKey);
+    return GuideSyncIndicator.fromValue(raw as String?);
+  }
+
+  /// Synchronous access to the in-memory cached guide sync indicator mode.
+  GuideSyncIndicator get guideSyncIndicatorSync =>
+      GuideSyncIndicator.fromValue(_cached(guideSyncIndicatorKey) as String?);
+
+  Future<void> setGuideSyncIndicator(GuideSyncIndicator mode) async {
+    await _write(guideSyncIndicatorKey, mode.value);
     notifyListeners();
   }
 
@@ -943,6 +1037,25 @@ class ViewSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether Back in the player (with its controls hidden) shrinks it to a
+  /// floating window over the app instead of stopping playback. Defaults off
+  /// (Back stops, as before).
+  Future<bool> backMinimizesPlayer() async {
+    final raw = await _readResolved(backMinimizesPlayerKey);
+    return raw as bool? ?? false;
+  }
+
+  /// Synchronous access to the in-memory cached back-minimizes-player setting.
+  bool get backMinimizesPlayerSync =>
+      (_cached(backMinimizesPlayerKey) as bool?) ?? false;
+
+  Future<void> setBackMinimizesPlayer(
+    bool enabled,
+  ) async {
+    await _write(backMinimizesPlayerKey, enabled);
+    notifyListeners();
+  }
+
   /// Whether the mpv backends buffer a few seconds of a live stream before
   /// it starts moving (mpv's `cache-pause-initial`). Defaults off: it adds
   /// those seconds to every channel change. Resuming after a stall always
@@ -985,6 +1098,43 @@ class ViewSettingsService extends ChangeNotifier {
     bool enabled,
   ) async {
     await _write(backgroundAudioKey, enabled);
+    notifyListeners();
+  }
+
+  /// Whether Continue Watching (Up Next included) goes on the Android TV
+  /// home screen, as the app's own row and in the shared Watch Next row (see
+  /// `android_home_screen_bridge.dart`).
+  Future<bool> androidHomeWatchNext() async {
+    final raw = await _readResolved(androidHomeWatchNextKey);
+    return raw as bool? ?? true;
+  }
+
+  Future<void> setAndroidHomeWatchNext(bool enabled) async {
+    await _write(androidHomeWatchNextKey, enabled);
+    notifyListeners();
+  }
+
+  /// Whether the app adds its "On Now" channel (the Live TV lineup and
+  /// what's airing on it) to the Android TV home screen.
+  Future<bool> androidHomeOnNow() async {
+    final raw = await _readResolved(androidHomeOnNowKey);
+    return raw as bool? ?? true;
+  }
+
+  Future<void> setAndroidHomeOnNow(bool enabled) async {
+    await _write(androidHomeOnNowKey, enabled);
+    notifyListeners();
+  }
+
+  /// Whether the app adds a Sports channel (today's games, as Home's Sports
+  /// row lists them) to the Android TV home screen.
+  Future<bool> androidHomeSports() async {
+    final raw = await _readResolved(androidHomeSportsKey);
+    return raw as bool? ?? true;
+  }
+
+  Future<void> setAndroidHomeSports(bool enabled) async {
+    await _write(androidHomeSportsKey, enabled);
     notifyListeners();
   }
 
@@ -1045,6 +1195,20 @@ class ViewSettingsService extends ChangeNotifier {
 
   Future<void> setFontSize(AppFontSize value) async {
     await _write(fontSizeKey, value.value);
+    notifyListeners();
+  }
+
+  Future<AppPalette> colorPalette() async {
+    final raw = await _readResolved(colorPaletteKey);
+    return AppPalette.fromValue(raw as String?);
+  }
+
+  /// Synchronous access to the in-memory cached color palette.
+  AppPalette get colorPaletteSync =>
+      AppPalette.fromValue(_cached(colorPaletteKey) as String?);
+
+  Future<void> setColorPalette(AppPalette value) async {
+    await _write(colorPaletteKey, value.value);
     notifyListeners();
   }
 

@@ -8,6 +8,7 @@ import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/shared/app_alert_dialog.dart';
 import 'package:m3u_tv/shared/app_button.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_modal.dart';
 import 'package:m3u_tv/shared/backdrop_detail_hero.dart';
 import 'package:m3u_tv/shared/cast_member_row.dart';
@@ -23,6 +24,7 @@ import 'package:m3u_tv/shared/item_detail_scaffold.dart'
     show detailAppBarHeight;
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:m3u_tv/shared/poster_strip.dart';
+import 'package:m3u_tv/shared/touch_input_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shared building blocks for the series-style detail screens (Xtream Series
@@ -484,7 +486,7 @@ class SeasonPicker extends StatelessWidget {
               if (selected)
                 Padding(
                   padding: const EdgeInsets.only(left: 12, top: 2),
-                  child: Icon(
+                  child: AppIcon(
                     Icons.check,
                     size: 22 * scale,
                     color: scheme.primary,
@@ -1035,7 +1037,7 @@ class EpisodeCard extends StatelessWidget {
                       right: 6 * FontSizeScope.scaleOf(context),
                       child: _pill(
                         context,
-                        Icon(
+                        AppIcon(
                           Icons.check,
                           size: 13 * FontSizeScope.scaleOf(context),
                           color: Colors.white,
@@ -1190,7 +1192,7 @@ class EpisodeCard extends StatelessWidget {
                         right: 4 * FontSizeScope.scaleOf(context),
                         child: _pill(
                           context,
-                          Icon(
+                          AppIcon(
                             Icons.check,
                             size: 12 * FontSizeScope.scaleOf(context),
                             color: Colors.white,
@@ -1438,8 +1440,11 @@ class RowScrollRegionState extends State<RowScrollRegion> {
     // vertical offset can only move via our own reveal()/navigateVertical()
     // calls - nothing ambient left to fight the rails' own horizontal
     // centering, which is what caused the scroll-drift jank previously.
-    // Desktop mouse/trackpad keeps default physics for ambient wheel-scroll.
-    final physics = isDesktopPlatform(context)
+    // Desktop mouse/trackpad keeps default physics for ambient wheel-scroll,
+    // and touch devices (tablets, an unfolded iPhone Duo - anything wide
+    // enough for this layout) need it to scroll at all.
+    final physics =
+        isDesktopPlatform(context) || TouchInputScope.isTouchOf(context)
         ? null
         : const NeverScrollableScrollPhysics();
     return SingleChildScrollView(

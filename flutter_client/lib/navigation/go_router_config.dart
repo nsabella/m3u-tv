@@ -26,16 +26,17 @@ import 'package:m3u_tv/services/catalog_db/catalog_codec.dart'
     show kCatalogKindSeries, kCatalogKindVod;
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/xtream_service.dart' show AIOStreamsCatalog;
-import 'package:m3u_tv/shared/app_background.dart';
 import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/app_page_route.dart';
+import 'package:m3u_tv/shared/app_palette_background.dart';
 import 'package:m3u_tv/shared/desktop_back_key.dart';
 import 'package:m3u_tv/shared/host_platform.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _withGradient(Widget screen) => DecoratedBox(
-  decoration: kAppGradientBg,
-  child: SafeArea(bottom: false, child: screen),
+/// [top] false leaves the status bar inset to the screen itself (Home, whose
+/// touch spotlight carousel runs up behind the status bar).
+Widget _withGradient(Widget screen, {bool top = true}) => AppPaletteBackground(
+  child: SafeArea(top: top, bottom: false, child: screen),
 );
 
 /// tvOS reports its overscan-safe area as real [MediaQuery] padding on every
@@ -51,7 +52,13 @@ Widget _withGradient(Widget screen) => DecoratedBox(
 /// AppShell applies to its own content.
 bool get _isTvOS => HostPlatform.isTvOS;
 
-Widget _topLevelSafeArea(Widget screen) => Builder(
+/// [edgeToEdge] leaves the top inset to the screen itself, for
+/// `ItemDetailScaffold` routes: their transparent AppBar adds the status bar
+/// inset on its own and `detailAppBarHeight` reserves it inside the scrolled
+/// content, so the backdrop runs up behind the status bar. Wrapping them in
+/// a top `SafeArea` zeroed that inset and clipped the hero (and the scrolling
+/// title/clearlogo) at a hard edge below the status bar.
+Widget _topLevelSafeArea(Widget screen, {bool edgeToEdge = false}) => Builder(
   builder: (context) => _isTvOS
       ? MediaQuery.removePadding(
           context: context,
@@ -61,17 +68,21 @@ Widget _topLevelSafeArea(Widget screen) => Builder(
           removeRight: true,
           child: screen,
         )
-      : SafeArea(bottom: false, child: screen),
+      : SafeArea(top: !edgeToEdge, bottom: false, child: screen),
 );
 
-CustomTransitionPage<void> _slidePage(Widget screen) =>
-    CustomTransitionPage<void>(
-      child: ColoredBox(
-        color: kAppPageBackground,
-        child: _topLevelSafeArea(screen),
-      ),
-      transitionsBuilder: appSlideTransition,
-    );
+CustomTransitionPage<void> _slidePage(
+  Widget screen, {
+  bool edgeToEdge = false,
+}) => CustomTransitionPage<void>(
+  child: Builder(
+    builder: (context) => ColoredBox(
+      color: appPageBackground(context),
+      child: _topLevelSafeArea(screen, edgeToEdge: edgeToEdge),
+    ),
+  ),
+  transitionsBuilder: appSlideTransition,
+);
 
 /// Hardware Back/Escape for the top-level VOD/Series detail routes.
 ///
@@ -278,6 +289,7 @@ class _AsyncVodDetails extends StatelessWidget {
             listenable: actions.appState,
             builder: (ctx, _) => VodDetailsScreen(
               item: item,
+              favoritesService: actions.appState.vodFavoritesService,
               xtreamService: actions.xtreamService,
               onPlay: _playOnTopLevelRoute(context, actions),
               progressList: actions.progressList,
@@ -337,6 +349,7 @@ class _AsyncSeriesDetails extends StatelessWidget {
             listenable: actions.appState,
             builder: (ctx, _) => SeriesDetailsScreen(
               seriesId: series.id,
+              favoritesService: actions.appState.seriesFavoritesService,
               seriesName: series.name,
               coverUrl: series.coverUrl,
               xtreamService: actions.xtreamService,
@@ -442,7 +455,10 @@ GoRouter createGoRouter({
               GoRoute(
                 path: RouteNames.home,
                 pageBuilder: (context, state) => NoTransitionPage(
-                  child: _withGradient(_tabScreen(context, RouteNames.home)),
+                  child: _withGradient(
+                    _tabScreen(context, RouteNames.home),
+                    top: false,
+                  ),
                 ),
                 routes: [
                   GoRoute(
@@ -689,6 +705,7 @@ GoRouter createGoRouter({
                   listenable: actions.appState,
                   builder: (ctx, _) => VodDetailsScreen(
                     item: item,
+                    favoritesService: actions.appState.vodFavoritesService,
                     xtreamService: actions.xtreamService,
                     onPlay: _playOnTopLevelRoute(context, actions),
                     progressList: actions.progressList,
@@ -703,6 +720,7 @@ GoRouter createGoRouter({
                   ),
                 ),
               ),
+              edgeToEdge: true,
             );
           }
           // No object in hand (deep link / push notification / restored
@@ -713,6 +731,7 @@ GoRouter createGoRouter({
               actions: actions,
               appShellKey: appShellKey,
             ),
+            edgeToEdge: true,
           );
         },
       ),
@@ -774,6 +793,7 @@ GoRouter createGoRouter({
                 ),
               ),
             ),
+            edgeToEdge: true,
           );
         },
       ),
@@ -815,6 +835,7 @@ GoRouter createGoRouter({
                 ),
               ),
             ),
+            edgeToEdge: true,
           );
         },
       ),
@@ -832,6 +853,7 @@ GoRouter createGoRouter({
                   listenable: actions.appState,
                   builder: (ctx, _) => SeriesDetailsScreen(
                     seriesId: series.id,
+                    favoritesService: actions.appState.seriesFavoritesService,
                     seriesName: series.name,
                     coverUrl: series.coverUrl,
                     xtreamService: actions.xtreamService,
@@ -850,6 +872,7 @@ GoRouter createGoRouter({
                   ),
                 ),
               ),
+              edgeToEdge: true,
             );
           }
           // No object in hand (deep link / push notification / restored
@@ -860,6 +883,7 @@ GoRouter createGoRouter({
               actions: actions,
               appShellKey: appShellKey,
             ),
+            edgeToEdge: true,
           );
         },
       ),
@@ -938,6 +962,7 @@ GoRouter createGoRouter({
                       ),
               ),
             ),
+            edgeToEdge: true,
           );
         },
       ),

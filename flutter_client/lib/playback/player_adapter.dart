@@ -296,6 +296,7 @@ class PlaybackSource {
     this.startPosition = Duration.zero,
     this.isLive = false,
     this.isCatchup = false,
+    this.isGrowing = false,
     this.videoCodec,
     this.audioCodec,
     this.userAgent,
@@ -318,6 +319,11 @@ class PlaybackSource {
   /// A catchup (timeshift) programme. Its timeline comes from the EPG, so the
   /// mpv backends skip work that only serves the file's own duration.
   final bool isCatchup;
+
+  /// An on-demand HLS playlist that is still being written (an unfinished DVR
+  /// recording). FFmpeg joins those near the end, and then can't map seeks
+  /// back to the start, so the mpv backends open it at its first segment.
+  final bool isGrowing;
 
   final String? videoCodec;
   final String? audioCodec;
@@ -379,6 +385,7 @@ class PlaybackSource {
     Duration? startPosition,
     bool? isLive,
     bool? isCatchup,
+    bool? isGrowing,
     String? videoCodec,
     String? audioCodec,
     String? userAgent,
@@ -398,6 +405,7 @@ class PlaybackSource {
       startPosition: startPosition ?? this.startPosition,
       isLive: isLive ?? this.isLive,
       isCatchup: isCatchup ?? this.isCatchup,
+      isGrowing: isGrowing ?? this.isGrowing,
       videoCodec: videoCodec ?? this.videoCodec,
       audioCodec: audioCodec ?? this.audioCodec,
       userAgent: userAgent ?? this.userAgent,
@@ -483,10 +491,12 @@ class PlaybackState {
     this.isSubtitleTrackSelectionKnown = false,
     this.playbackSpeed = 1,
     this.videoAspectRatio,
+    this.engine,
   });
 
   const PlaybackState.idle({required this.backend})
     : status = PlaybackStatus.idle,
+      engine = null,
       source = null,
       position = Duration.zero,
       duration = null,
@@ -513,6 +523,11 @@ class PlaybackState {
   final double playbackSpeed;
   final double? videoAspectRatio;
 
+  /// Which engine inside [backend] is playing, for the player diagnostics
+  /// (the web backend's hls.js, mpegts.js, Mediabunny or native `<video>`
+  /// paths). Null for backends with a single engine.
+  final String? engine;
+
   PlaybackState copyWith({
     PlaybackBackend? backend,
     PlaybackStatus? status,
@@ -527,6 +542,7 @@ class PlaybackState {
     bool? isSubtitleTrackSelectionKnown,
     double? playbackSpeed,
     double? videoAspectRatio,
+    Object? engine = _unchanged,
   }) {
     return PlaybackState(
       backend: backend ?? this.backend,
@@ -548,6 +564,7 @@ class PlaybackState {
           isSubtitleTrackSelectionKnown ?? this.isSubtitleTrackSelectionKnown,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       videoAspectRatio: videoAspectRatio ?? this.videoAspectRatio,
+      engine: identical(engine, _unchanged) ? this.engine : engine as String?,
     );
   }
 }

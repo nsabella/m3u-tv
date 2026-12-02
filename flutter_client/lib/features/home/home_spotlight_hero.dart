@@ -9,6 +9,8 @@ import 'package:m3u_tv/features/home/home_spotlight.dart';
 import 'package:m3u_tv/features/sports/sports_fixture_card.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/providers/app_providers.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
+import 'package:m3u_tv/shared/app_palette.dart';
 import 'package:m3u_tv/shared/auto_scroll_text.dart';
 import 'package:m3u_tv/shared/cached_backdrop_image.dart';
 import 'package:m3u_tv/shared/dominant_backdrop_color.dart';
@@ -185,7 +187,20 @@ class _DockedRowsState extends State<_DockedRows> {
     final column = _columnKey.currentContext?.findRenderObject();
     if (column is! RenderBox || !column.hasSize) return 0;
     final content = column.size.height + _padding.vertical;
-    return (content - _viewportHeight).clamp(0.0, double.infinity);
+    final contentOverflow = content - _viewportHeight;
+    // A short last row would otherwise stop below the fade band, leaving the
+    // row above it peeking out under the hero; let it dock like the others.
+    var lastRowTop = 0.0;
+    for (final key in _rowKeys.reversed) {
+      final row = key.currentContext?.findRenderObject();
+      if (row is! RenderBox || !row.hasSize || row.size.height == 0) continue;
+      lastRowTop = row.localToGlobal(Offset.zero, ancestor: column).dy;
+      break;
+    }
+    return (contentOverflow > lastRowTop ? contentOverflow : lastRowTop).clamp(
+      0.0,
+      double.infinity,
+    );
   }
 
   void _setOffset(double offset, Duration duration) {
@@ -491,11 +506,11 @@ class _SpotlightBackgroundState extends State<_SpotlightBackground> {
         (spotlight.artworkUrls.isNotEmpty || spotlight.icon != null);
     // A showcase has no backdrop to carry the hero, so its wash is the
     // brighter (vivid) tone. Icon-only cards have no image to take one from
-    // and glow in the theme colour instead.
+    // and glow in the theme colour (the palette's wash) instead.
     final swatch =
         _swatch ??
         (showcase && spotlight.toneUrl == null
-            ? Theme.of(context).colorScheme.primary
+            ? AppPaletteTheme.of(context).wash
             : null);
     final tone = swatch == null
         ? null
@@ -724,7 +739,7 @@ class _SpotlightShowcase extends StatelessWidget {
   }
 
   Widget _emblem(BuildContext context, double t) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final primary = AppPaletteTheme.of(context).wash;
     final size = height * 0.62;
     final ring = size * 1.32;
     return Transform.scale(
@@ -768,7 +783,7 @@ class _SpotlightShowcase extends StatelessWidget {
               ),
               child: SizedBox.square(
                 dimension: size,
-                child: Icon(
+                child: AppIcon(
                   spotlight.icon,
                   size: size * 0.42,
                   color: Colors.white.withValues(alpha: 0.92),
@@ -1135,8 +1150,10 @@ class _SpotlightDetails extends StatelessWidget {
               Wrap(
                 spacing: MediaBrowsingMetrics.chipGap,
                 runSpacing: MediaBrowsingMetrics.chipGap,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  for (final chip in spotlight.chips) MetadataChip(label: chip),
+                  for (final chip in spotlight.chips)
+                    MetadataChip.fromData(chip),
                 ],
               ),
             ],

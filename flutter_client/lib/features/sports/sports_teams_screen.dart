@@ -9,6 +9,7 @@ import 'package:m3u_tv/providers/app_providers.dart';
 import 'package:m3u_tv/services/desktop_fullscreen_service.dart';
 import 'package:m3u_tv/services/sports_matcher.dart';
 import 'package:m3u_tv/services/sports_models.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/app_page_route.dart';
 import 'package:m3u_tv/shared/app_top_bar.dart';
@@ -233,9 +234,11 @@ class _SportsTeamsScreenState extends ConsumerState<SportsTeamsScreen> {
                 }
               },
               child: ScrollbarGridView(
-                padding: const EdgeInsets.all(
-                  MediaBrowsingMetrics.pagePadding,
-                ),
+                padding:
+                    const EdgeInsets.all(MediaBrowsingMetrics.pagePadding) +
+                    EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom,
+                    ),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 200 * scale,
                   mainAxisExtent: 150 * scale,
@@ -269,9 +272,13 @@ class _SportsTeamsScreenState extends ConsumerState<SportsTeamsScreen> {
             : 0.0,
         onBack: () => Navigator.of(context).maybePop(),
       ),
-      body: useSidebarLayout
-          ? Row(children: [nav, content])
-          : Column(children: [nav, content]),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: useSidebarLayout
+            ? Row(children: [nav, content])
+            : Column(children: [nav, content]),
+      ),
     );
   }
 }
@@ -317,7 +324,7 @@ class _TeamTile extends StatelessWidget {
           Positioned(
             top: 8 * scale,
             right: 8 * scale,
-            child: Icon(
+            child: AppIcon(
               following ? Icons.star : Icons.star_border,
               size: 22 * scale,
               color: following

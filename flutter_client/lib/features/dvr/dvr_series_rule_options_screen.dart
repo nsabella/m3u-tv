@@ -4,6 +4,7 @@ import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/services/desktop_fullscreen_service.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/shared/app_button.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_page_route.dart';
 import 'package:m3u_tv/shared/app_top_bar.dart';
 import 'package:m3u_tv/shared/desktop_back_key.dart';
@@ -55,7 +56,7 @@ Widget _topLevelSafeArea(Widget screen) => Builder(
           removeRight: true,
           child: screen,
         )
-      : screen,
+      : SafeArea(top: false, bottom: false, child: screen),
 );
 
 /// Opens the series-rule options screen and returns the picked
@@ -274,7 +275,9 @@ class _DvrSeriesRuleOptionsScreenState
         onBack: () => Navigator.of(context).pop(),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(MediaBrowsingMetrics.pagePadding),
+        padding:
+            const EdgeInsets.all(MediaBrowsingMetrics.pagePadding) +
+            EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -459,7 +462,7 @@ class _DvrSeriesRuleOptionsScreenState
                 ),
                 child: Row(
                   children: [
-                    Icon(
+                    AppIcon(
                       Icons.warning_amber_rounded,
                       color: theme.colorScheme.onErrorContainer,
                     ),

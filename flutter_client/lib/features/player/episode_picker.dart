@@ -6,6 +6,7 @@ import 'package:m3u_tv/features/player/playback_controls.dart'
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/shared/app_button.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_modal.dart';
 import 'package:m3u_tv/shared/dpad_ink_well.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
@@ -353,6 +354,9 @@ class _EpisodeTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyLarge?.copyWith(
+                              color: isCurrent
+                                  ? scheme.onPrimaryContainer
+                                  : null,
                               fontWeight: isCurrent
                                   ? FontWeight.w700
                                   : FontWeight.w500,
@@ -361,10 +365,10 @@ class _EpisodeTile extends StatelessWidget {
                         ),
                         if (isCurrent) ...[
                           SizedBox(width: 6 * scale),
-                          Icon(
+                          AppIcon(
                             Icons.play_arrow,
                             size: 18 * scale,
-                            color: scheme.primary,
+                            color: scheme.onPrimaryContainer,
                           ),
                         ],
                       ],
@@ -376,7 +380,11 @@ class _EpisodeTile extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: isCurrent
+                              ? scheme.onPrimaryContainer.withValues(
+                                  alpha: 0.8,
+                                )
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                     ],

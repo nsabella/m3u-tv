@@ -3,14 +3,18 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:clock/clock.dart';
 import 'package:dpad/dpad.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, listEquals;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, listEquals, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m3u_tv/app/epg_sweep_indicator.dart';
+import 'package:m3u_tv/app/floating_player_host.dart';
 import 'package:m3u_tv/app/navigation_sidebar.dart';
 import 'package:m3u_tv/app/system_ui_policy.dart';
 import 'package:m3u_tv/features/aiostreams/aiostreams_catalog_screen.dart';
 import 'package:m3u_tv/features/android_auto/android_auto_bridge.dart';
+import 'package:m3u_tv/features/android_home_screen/android_home_screen_bridge.dart';
 import 'package:m3u_tv/features/carplay/carplay_controller.dart';
 import 'package:m3u_tv/features/dvr/dvr_recordings_screen.dart';
 import 'package:m3u_tv/features/epg/epg_preview_player.dart';
@@ -44,9 +48,12 @@ import 'package:m3u_tv/services/dvr_actions.dart';
 import 'package:m3u_tv/services/memory_watchdog.dart';
 import 'package:m3u_tv/services/tv_notification_service.dart';
 import 'package:m3u_tv/services/xtream_service.dart' show AIOStreamsCatalog;
-import 'package:m3u_tv/shared/app_background.dart';
+import 'package:m3u_tv/shared/app_button.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_loading_indicator.dart';
+import 'package:m3u_tv/shared/app_menu_dialog.dart';
 import 'package:m3u_tv/shared/app_modal.dart';
+import 'package:m3u_tv/shared/app_palette_background.dart';
 import 'package:m3u_tv/shared/background_frame.dart';
 import 'package:m3u_tv/shared/channel_context.dart';
 import 'package:m3u_tv/shared/desktop_back_key.dart';
@@ -187,6 +194,7 @@ class AppShellState extends ConsumerState<AppShell>
   StreamSubscription<TvNotificationDestination>? _notificationActivationSub;
   StreamSubscription<EpgSweepProgress?>? _epgSweepProgressSub;
   static const _epgSweepToastId = 'epg-sweep-progress';
+  late final EpgSweepIndicatorController _epgSweepIndicator;
   final _toastKey = GlobalKey<NotificationToastOverlayState>();
   late final DesktopNotificationDispatcher _desktopNotificationDispatcher;
 
@@ -200,6 +208,22 @@ class AppShellState extends ConsumerState<AppShell>
   // so back handling dismisses the dialog instead of closing the player.
   bool _playerModalDialogVisible = false;
   FocusNode? _focusBeforePlayer;
+  // The open player floats over the app instead of covering it (see
+  // _minimizePlayer). Its PlayerScreen stays mounted in the same place in
+  // the tree, so the stream carries on without a restart.
+  bool _playerMinimized = false;
+  // The player's frame, under one key so it moves between AppShell's Stack
+  // and the FloatingPlayerHost without a remount (see _buildPlayerLayer).
+  final GlobalKey _playerFrameKey = GlobalKey(debugLabel: 'player-frame');
+  // Read in initState: dispose uses it, and can't use ref.
+  late final FloatingPlayerSlot _floatingSlot;
+  // AppShell's own page in the root Navigator, captured in build: the pages
+  // above it are the ones a floating player returning full screen closes.
+  ModalRoute<Object?>? _shellRoute;
+  // The sidebar's Now Playing entry, shown while the player floats.
+  final FocusNode _nowPlayingFocusNode = FocusNode(
+    debugLabel: 'sidebar-now-playing',
+  );
 
   // Set while the player runs on the EPG preview's own player (see
   // LiveTvScreen.onPreviewHandoff): its native view and the callback that
@@ -208,6 +232,10 @@ class AppShellState extends ConsumerState<AppShell>
   EpgPreviewLease? _playerLease;
   bool Function(EpgPreviewLease lease)? _playerLeaseAdoptBack;
   Channel? _playerLiveChannel;
+  // The lease's native view key, kept for the whole session: it outlives
+  // the lease itself when the player moves on to a movie or episode (see
+  // _openPlayerDirect), and changing it would recreate the native view.
+  GlobalKey? _playerSurfaceKey;
   // Read by PlayerScreen as it unmounts: false when its orchestrator went
   // back to the preview, which keeps playing it.
   bool _playerReleasesOnDispose = true;
@@ -255,6 +283,7 @@ class AppShellState extends ConsumerState<AppShell>
   @override
   void initState() {
     super.initState();
+    _floatingSlot = ref.read(floatingPlayerSlotProvider);
     WidgetsBinding.instance.addObserver(this);
     _memoryWatchdog.start();
     _appState = widget.appState ?? AppStateController();
@@ -270,20 +299,44 @@ class AppShellState extends ConsumerState<AppShell>
     _appState.addListener(_onAppStateChanged);
     _appState.viewSettingsService.addListener(_onAppStateChanged);
     _tvNotificationSub = _appState.tvNotifications.listen(_onTvNotification);
+    _epgSweepIndicator = EpgSweepIndicatorController(
+      mode: () => _appState.viewSettingsService.guideSyncIndicatorSync,
+      showToast: _showEpgSweepToast,
+      hideToast: () => _toastKey.currentState?.dismissById(_epgSweepToastId),
+    );
     _epgSweepProgressSub = _appState.epgSweepProgress.listen(
       _onEpgSweepProgress,
     );
     _notificationActivationSub = _appState.notificationActivations.listen(
       _onNotificationActivation,
     );
+    _resumeDeferredRefreshIfShown();
     unawaited(_appState.ensureBooted());
     CarPlayController.instance?.onPlayChannel = _playCarPlayChannel;
     AndroidAutoBridge.instance?.onPlayChannel = _playCarPlayChannel;
+    // After the first frame: a card the app was started from opens the
+    // player, which needs the shell's navigator.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AndroidHomeScreenBridge.instance?.onLaunch = _openHomeScreenLaunch;
+      }
+    });
     _visibleRoutes = _mainRoutes;
     _initSidebarFocusNodes();
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_announceAppUpdate()),
     );
+  }
+
+  /// The app may have been started in the background to refresh the home
+  /// screen rows (`AppStateController.deferServerRefresh`), which still
+  /// builds this shell (the launch splash builds the app beneath it) with no
+  /// activity. Once the app is actually in front, refresh from the server
+  /// too.
+  void _resumeDeferredRefreshIfShown() {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _appState.resumeDeferredRefresh();
+    }
   }
 
   // Settings > General already shows the update status, but only to someone
@@ -499,10 +552,11 @@ class AppShellState extends ConsumerState<AppShell>
   // frequently-ticking progress value.
   void _onEpgSweepProgress(EpgSweepProgress? progress) {
     if (!mounted) return;
-    if (progress == null) {
-      _toastKey.currentState?.dismissById(_epgSweepToastId);
-      return;
-    }
+    _epgSweepIndicator.onProgress(progress);
+  }
+
+  void _showEpgSweepToast(EpgSweepProgress progress) {
+    if (!mounted) return;
     final l = AppLocalizations.of(context);
     _toastKey.currentState?.updateItem(
       TvNotificationItem(
@@ -559,7 +613,14 @@ class AppShellState extends ConsumerState<AppShell>
   }
 
   void _onToastTap(TvNotificationItem item) {
+    // A progress toast has nothing in Notifications to open; the tap only
+    // shrinks it (see _onToastUserDismiss).
+    if (item.id == _epgSweepToastId) return;
     _navigateToRoute(RouteNames.notifications);
+  }
+
+  void _onToastUserDismiss(TvNotificationItem item) {
+    if (item.id == _epgSweepToastId) _epgSweepIndicator.compact();
   }
 
   void _onNotificationActivation(TvNotificationDestination destination) {
@@ -578,6 +639,7 @@ class AppShellState extends ConsumerState<AppShell>
     _backExitTimer?.cancel();
     _tvNotificationSub?.cancel().ignore();
     _epgSweepProgressSub?.cancel().ignore();
+    _epgSweepIndicator.dispose();
     _notificationActivationSub?.cancel().ignore();
     _desktopNotificationDispatcher.dispose();
     _memoryWatchdog.stop();
@@ -589,11 +651,17 @@ class AppShellState extends ConsumerState<AppShell>
     }
     _contentFocusNode.dispose();
     _sidebarScopeNode.dispose();
+    _nowPlayingFocusNode.dispose();
+    _floatingSlot.clearDeferred();
     final carPlay = CarPlayController.instance;
     if (carPlay?.onPlayChannel == _playCarPlayChannel) {
       carPlay!.onPlayChannel = null;
     }
     final androidAuto = AndroidAutoBridge.instance;
+    final homeScreen = AndroidHomeScreenBridge.instance;
+    if (homeScreen?.onLaunch == _openHomeScreenLaunch) {
+      homeScreen!.onLaunch = null;
+    }
     if (androidAuto?.onPlayChannel == _playCarPlayChannel) {
       androidAuto!.onPlayChannel = null;
     }
@@ -606,6 +674,7 @@ class AppShellState extends ConsumerState<AppShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     debugPrint('[Lifecycle] ${state.name}');
+    _resumeDeferredRefreshIfShown();
     // What counts as leaving: TV/mobile need a real `paused`, since there
     // `inactive` is a system overlay (the assistant panel, a permission
     // dialog) and `resumed` can arrive at launch, where the content refresh
@@ -640,7 +709,7 @@ class AppShellState extends ConsumerState<AppShell>
       _appState.refreshEpgGuideIfStale();
     }
     unawaited(
-      _playerArgs == null || _playerHasFailed
+      _playerArgs == null || _playerHasFailed || _playerMinimized
           ? _systemUiPolicy.applyBrowsing()
           : _systemUiPolicy.applyPlayer(),
     );
@@ -812,6 +881,7 @@ class AppShellState extends ConsumerState<AppShell>
       unawaited(_openPlayer(context, args));
 
   Future<void> _openPlayer(BuildContext context, PlayerArgs args) async {
+    if (args.metadata['dvr_uuid'] != null) return _openDvrRecording(args);
     var resolvedArgs = args;
     final l = AppLocalizations.of(context);
     if ((resolvedArgs.type == 'vod' || resolvedArgs.type == 'series') &&
@@ -840,7 +910,7 @@ class AppShellState extends ConsumerState<AppShell>
             resolvedArgs = resolvedArgs.copyWith(
               startPosition: result.startPositionSeconds,
             );
-          case ResumeAction.startOver:
+          case ResumeAction.startOver || ResumeAction.watchLive:
             break;
           case ResumeAction.clearProgress:
             await _setWatchState(
@@ -862,7 +932,132 @@ class AppShellState extends ConsumerState<AppShell>
     _openPlayerDirect(resolvedArgs);
   }
 
+  bool _openingDvrRecording = false;
+  static const _dvrOpeningToastId = 'dvr-opening';
+
+  /// Opens a DVR recording after asking where to start: an unfinished one
+  /// always offers its beginning and the live end, and any recording offers
+  /// the saved position. The recording is looked up again first, since the
+  /// one in the list may have grown or finished since it was loaded.
+  Future<void> _openDvrRecording(PlayerArgs listed) async {
+    if (_openingDvrRecording) return;
+    _openingDvrRecording = true;
+    // Usually too quick to mention.
+    final openingToast = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      _toastKey.currentState?.updateItem(
+        TvNotificationItem(
+          id: _dvrOpeningToastId,
+          channel: 'dvr',
+          title: listed.title,
+          body: AppLocalizations.of(context).playerLoadingStream,
+          status: 'info',
+          sticky: true,
+        ),
+      );
+    });
+    void endOpeningToast() {
+      openingToast.cancel();
+      if (mounted) _toastKey.currentState?.dismissById(_dvrOpeningToastId);
+    }
+
+    try {
+      const timeout = Duration(seconds: 5);
+      final service = _appState.xtreamService;
+      final uuid = listed.metadata['dvr_uuid']! as String;
+      final viewerId = _appState.activeViewer?.ulid;
+      final (recording, progressList) = await (
+        service
+            .getDvrRecording(uuid)
+            .timeout(timeout)
+            .then<DvrRecording?>((r) => r)
+            .catchError((Object _) => null),
+        viewerId == null || listed.dvrRecordingId == null
+            ? Future.value(const <Progress>[])
+            // A position just reported may still be on its way there.
+            : service
+                  .playbackProgressSettled()
+                  .then(
+                    (_) => service.getRecentlyWatched(
+                      viewerId,
+                      type: ContentType.dvrRecording,
+                      limit: 100,
+                    ),
+                  )
+                  .timeout(timeout)
+                  .catchError((Object _) => const <Progress>[]),
+      ).wait;
+      endOpeningToast();
+      if (!mounted) return;
+      final args =
+          recording != null && recording.uuid == uuid && recording.isPlayable
+          ? PlayerArgs.dvrRecording(recording)
+          : listed;
+      final saved = progressList
+          .firstWhereOrNull(
+            (p) =>
+                p.contentType == ContentType.dvrRecording &&
+                p.streamId == args.dvrRecordingId &&
+                p.positionSeconds >= 30 &&
+                !p.completed,
+          )
+          ?.positionSeconds;
+      final window = args.dvrWindow;
+      if (window == null && saved == null) {
+        _openPlayerDirect(args);
+        return;
+      }
+      final result = await showResumeModal(
+        context,
+        title: args.title,
+        positionSeconds: saved,
+        showWatchLive: window != null,
+      );
+      if (result == null || !mounted) return;
+      // Already playing (floating): the player carries on rather than opening
+      // it again, so move it to what was picked. Resume is where it is.
+      final playing = _playerArgs;
+      final alreadyOpen =
+          !_playerHasFailed &&
+          playing != null &&
+          playing.streamUrl == args.streamUrl &&
+          mapEquals(playing.metadata, args.metadata);
+      final orchestrator = _playerOrchestrator;
+      _openPlayerDirect(
+        switch (result.action) {
+          ResumeAction.resume => args.copyWith(
+            startPosition: result.startPositionSeconds,
+          ),
+          ResumeAction.watchLive => args.copyWith(
+            startPosition: window!.livePosition.inSeconds.toDouble(),
+          ),
+          _ => args,
+        },
+      );
+      if (alreadyOpen && orchestrator != null) {
+        final target = switch (result.action) {
+          ResumeAction.startOver => Duration.zero,
+          ResumeAction.watchLive => window?.livePosition,
+          _ => null,
+        };
+        if (target != null) {
+          try {
+            await orchestrator.seek(target);
+          } on Object catch (error) {
+            debugPrint('DVR: seek on reopen failed: $error');
+          }
+        }
+      }
+    } finally {
+      endOpeningToast();
+      _openingDvrRecording = false;
+    }
+  }
+
   PlayerArgs _applyProxyPlayback(PlayerArgs args) {
+    // Recordings are served by the editor's own DVR routes, which take no
+    // proxy or transcoding profile.
+    if (args.metadata['dvr_uuid'] != null) return args;
     final updated = _appState.applyProxyPlayback(
       args.streamUrl,
       type: args.type,
@@ -892,11 +1087,27 @@ class AppShellState extends ConsumerState<AppShell>
       // here: primary focus is inside the player now, so it'd null out the
       // real pre-player node (the originating card) and lose the restore
       // target for when the session finally closes.
+      // Picked from the app while the player floats: it comes back full
+      // screen with the new item, and closing returns to what was picked.
+      if (_playerMinimized) _rememberFocusBeforePlayer();
       setState(() {
+        if (args.type != 'live') {
+          // Picked while a live channel floats: the stream is no longer the
+          // guide preview's (nothing to give back to it on close) and no
+          // channel is playing (CarPlay and Android Auto compare against it).
+          // _openChannel sets the channel before a live pick gets here.
+          _playerLease = null;
+          _playerLeaseAdoptBack = null;
+          _playerLiveChannel = null;
+        }
         _playerArgs = args;
         _playerHasFailed = false;
         _playerNativePlaneActive = _playerOrchestrator!.isNativePlaneActive;
+        _playerMinimized = false;
       });
+      ref.read(playerMinimizedProvider.notifier).state = false;
+      _syncFloatingSlot();
+      _closePagesAboveShell();
       return;
     }
 
@@ -930,6 +1141,7 @@ class AppShellState extends ConsumerState<AppShell>
       if (!mounted || !identical(_playerOrchestrator, newOrch)) return;
       if (_playerNativePlaneActive == active) return;
       setState(() => _playerNativePlaneActive = active);
+      _syncFloatingSlot();
     });
   }
 
@@ -942,6 +1154,138 @@ class AppShellState extends ConsumerState<AppShell>
     return false;
   }
 
+  /// Where focus goes back to when a floating player returns full screen and
+  /// then closes: the content focused now, or (from the sidebar's Now
+  /// Playing entry) the content focused last.
+  void _rememberFocusBeforePlayer() {
+    final focus = FocusManager.instance.primaryFocus;
+    _focusBeforePlayer = _isInContentScope(focus)
+        ? focus
+        : _contentFocusNode.focusedChild;
+  }
+
+  /// iOS/Android phones and tablets (not Android TV or mobile web), which
+  /// get no floating player and rely on the system PiP instead.
+  bool get _isNativeMobile =>
+      !HostPlatform.isWeb && isTouchDeviceType(widget.deviceType);
+
+  /// Shrinks the full-screen player to a floating window over the app, still
+  /// playing, and hands focus back to where it was before the player opened.
+  void _minimizePlayer() {
+    if (_playerArgs == null ||
+        _playerOrchestrator == null ||
+        _playerMinimized ||
+        _playerHasFailed) {
+      return;
+    }
+    final savedFocus = _focusBeforePlayer;
+    _focusBeforePlayer = null;
+    setState(() => _playerMinimized = true);
+    _syncFloatingSlot();
+    ref.read(playerMinimizedProvider.notifier).state = true;
+    unawaited(_systemUiPolicy.applyBrowsing());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_playerMinimized) return;
+      if (savedFocus != null && savedFocus.canRequestFocus) {
+        savedFocus.requestFocus();
+      } else {
+        _contentFocusNode.requestFocus();
+      }
+    });
+  }
+
+  /// Brings the floating player back full screen. PlayerScreen takes focus
+  /// itself once it is no longer excluded from it.
+  void _expandPlayer() {
+    if (!_playerMinimized) return;
+    _rememberFocusBeforePlayer();
+    // Full screen, the player is back in AppShell's own Stack, beneath any
+    // page pushed over the shell, so those go (as Play on them does).
+    _closePagesAboveShell();
+    setState(() {
+      _playerMinimized = false;
+      _sidebarActive = false;
+    });
+    ref.read(playerMinimizedProvider.notifier).state = false;
+    _syncFloatingSlot();
+    unawaited(_systemUiPolicy.applyPlayer());
+  }
+
+  /// Whether the floating player is drawn by the FloatingPlayerHost above
+  /// the Navigator rather than in AppShell's own Stack. Not for a native
+  /// plane (Linux Wayland): its see-through hole only clears paint in the
+  /// layer it's drawn in, which the host's isn't.
+  bool get _floatsInHost =>
+      _playerMinimized &&
+      _playerArgs != null &&
+      _floatingSlot.hasHost &&
+      !_playerNativePlaneActive;
+
+  /// Hands the floating player to the host, or takes it back. Called right
+  /// after the setState that changes [_floatsInHost], so both rebuild in the
+  /// same frame and the player moves rather than being remounted.
+  void _syncFloatingSlot() {
+    _floatingSlot.place(_floatsInHost ? _buildFloatingPlayerLayer : null);
+  }
+
+  /// Pops the pages pushed over the shell in the root Navigator (VOD/Series
+  /// details and the like).
+  void _closePagesAboveShell() {
+    final shellRoute = _shellRoute;
+    if (shellRoute == null || shellRoute.isCurrent || !shellRoute.isActive) {
+      return;
+    }
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).popUntil((route) => identical(route, shellRoute));
+  }
+
+  /// Stops the floating player.
+  void _closeFloatingPlayer() {
+    if (_playerMinimized) unawaited(_closePlayer());
+  }
+
+  /// Expand or Close for the floating player, from a long press on it or on
+  /// the sidebar's Now Playing entry.
+  Future<void> _showFloatingPlayerMenu() async {
+    final args = _playerArgs;
+    if (!_playerMinimized || args == null) return;
+    final l = AppLocalizations.of(context);
+    final action = await showAppDialog<_FloatingPlayerAction>(
+      context: context,
+      builder: (dialogContext) => AppMenuDialog(
+        title: Text(args.title.isEmpty ? l.navNowPlaying : args.title),
+        children: [
+          AppMenuOption(
+            icon: Icons.open_in_full_rounded,
+            label: l.playerExpand,
+            autofocus: true,
+            onTap: () => Navigator.of(
+              dialogContext,
+            ).pop(_FloatingPlayerAction.expand),
+          ),
+          AppMenuOption(
+            icon: Icons.close_rounded,
+            label: l.close,
+            onTap: () => Navigator.of(
+              dialogContext,
+            ).pop(_FloatingPlayerAction.close),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || !_playerMinimized || !identical(args, _playerArgs)) return;
+    switch (action) {
+      case _FloatingPlayerAction.expand:
+        _expandPlayer();
+      case _FloatingPlayerAction.close:
+        _closeFloatingPlayer();
+      case null:
+        break;
+    }
+  }
+
   Future<void> _closePlayer() async {
     final orch = _playerOrchestrator;
     final args = _playerArgs;
@@ -950,12 +1294,15 @@ class AppShellState extends ConsumerState<AppShell>
     final liveChannel = _playerLiveChannel;
     final nativePlaneSub = _playerNativePlaneSub;
     final savedFocus = _focusBeforePlayer;
+    // Floating, focus is already out in the app, wherever the user took it.
+    final wasMinimized = _playerMinimized;
     _focusBeforePlayer = null;
     if (args?.type == 'series' || args?.type == 'vod') {
       // A finished episode only turns into its "up next" on the server.
       unawaited(_appState.refreshRecentlyWatched());
     }
-    if (lease != null &&
+    if (!wasMinimized &&
+        lease != null &&
         adoptBack != null &&
         orch != null &&
         identical(orch, lease.orchestrator) &&
@@ -977,14 +1324,20 @@ class AppShellState extends ConsumerState<AppShell>
       }
       _playerReleasesOnDispose = true;
     }
-    if (lease != null && liveChannel != null && !_playerHasFailed) {
+    // A floating player was stopped on purpose: the guide's preview doesn't
+    // pick its channel back up.
+    if (!wasMinimized &&
+        lease != null &&
+        liveChannel != null &&
+        !_playerHasFailed) {
       // The preview couldn't take the player back right now: fall back to
       // resuming this channel in it once the player is gone, as for a
       // player that never came from the preview.
       ref.read(epgPreviewHandoffProvider.notifier).state = liveChannel;
     }
     final handoff = ref.read(epgPreviewHandoffProvider);
-    if (handoff != null &&
+    if (!wasMinimized &&
+        handoff != null &&
         args != null &&
         args.type == 'live' &&
         args.streamId == handoff.id) {
@@ -1013,7 +1366,11 @@ class AppShellState extends ConsumerState<AppShell>
       // closed under Android Auto, see didChangeAppLifecycleState).
       debugPrint('Player dispose failed: $error');
     }
-    _finishClosePlayer(nativePlaneSub: nativePlaneSub, savedFocus: savedFocus);
+    _finishClosePlayer(
+      nativePlaneSub: nativePlaneSub,
+      savedFocus: savedFocus,
+      restoreFocus: !wasMinimized,
+    );
   }
 
   /// The part of [_closePlayer] after its orchestrator is dealt with
@@ -1021,10 +1378,14 @@ class AppShellState extends ConsumerState<AppShell>
   void _finishClosePlayer({
     StreamSubscription<bool>? nativePlaneSub,
     FocusNode? savedFocus,
+    bool restoreFocus = true,
   }) {
     // Only after native teardown, so a listener can start its own player
     // (the EPG preview) without two native players alive at once.
     ref.read(playerOverlayActiveProvider.notifier).state = false;
+    ref.read(playerMinimizedProvider.notifier).state = false;
+    // The sidebar's Now Playing entry is about to go with the player.
+    final nowPlayingFocused = _nowPlayingFocusNode.hasFocus;
     nativePlaneSub?.cancel().ignore();
     if (!mounted) return;
     setState(() {
@@ -1033,6 +1394,7 @@ class AppShellState extends ConsumerState<AppShell>
       // Cleared only now, with PlayerScreen leaving the tree: until then its
       // native view must keep the lease's key, or a rebuild mid-dispose
       // would recreate the view under a player still tearing down.
+      _playerSurfaceKey = null;
       _playerLease = null;
       _playerLeaseAdoptBack = null;
       _playerLiveChannel = null;
@@ -1040,8 +1402,15 @@ class AppShellState extends ConsumerState<AppShell>
       _playerNativePlaneActive = false;
       _playerHasFailed = false;
       _playerModalDialogVisible = false;
+      _playerMinimized = false;
     });
+    _syncFloatingSlot();
     _playerChannelContext = ListChannelContext.empty;
+    if (nowPlayingFocused) {
+      _activateSidebar();
+      return;
+    }
+    if (!restoreFocus) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (savedFocus != null && savedFocus.canRequestFocus) {
@@ -1053,7 +1422,7 @@ class AppShellState extends ConsumerState<AppShell>
   }
 
   bool _handleBackPress() {
-    if (_playerArgs != null) {
+    if (_playerArgs != null && !_playerMinimized) {
       // The player decides: an open OSD is hidden first, and only a Back
       // with nothing left to dismiss closes it (via its onClose).
       if (!_playerBackController.handleBack()) unawaited(_closePlayer());
@@ -1074,6 +1443,13 @@ class AppShellState extends ConsumerState<AppShell>
 
     if (shouldUseSidebar(widget.deviceType) && !_sidebarActive) {
       _activateSidebar();
+      return true;
+    }
+
+    // Nothing left to go back through: rather than leave the app with a
+    // floating player still going, bring it back.
+    if (_playerMinimized) {
+      _expandPlayer();
       return true;
     }
 
@@ -1109,12 +1485,14 @@ class AppShellState extends ConsumerState<AppShell>
     bool Function(EpgPreviewLease lease) adoptBack,
   ) {
     if (_playerOrchestrator != null) {
-      // Can't happen from the guide (it's beneath the open player), but the
-      // lease must go somewhere: back where it came from.
+      // Can't happen from the guide: it's beneath a full-screen player, and
+      // its preview is turned off while one floats (see LiveTvScreen). The
+      // lease must still go somewhere: back where it came from.
       if (!adoptBack(lease)) unawaited(lease.orchestrator.dispose());
       return;
     }
     _playerLease = lease;
+    _playerSurfaceKey = lease.surfaceKey;
     _playerLeaseAdoptBack = adoptBack;
     _playerLiveChannel = lease.channel;
     unawaited(lease.orchestrator.setAllowDisplayModeChanges(true));
@@ -1134,6 +1512,20 @@ class AppShellState extends ConsumerState<AppShell>
     if (_playerLiveChannel?.id == channel.id && !_playerHasFailed) return;
     _openChannel(channel);
     runFrameIfBackgrounded();
+  }
+
+  /// Opens what an Android TV home screen card was picked for.
+  void _openHomeScreenLaunch(HomeScreenLaunch launch) {
+    if (!mounted) return;
+    switch (launch) {
+      case HomeScreenChannelLaunch(:final channel, :final context):
+        _playCarPlayChannel(channel, context);
+      case HomeScreenProgressLaunch(:final progress):
+        // A card picked on the home screen opens over Home while its rows
+        // are still loading, and their autofocus would take focus from a
+        // resume dialog; Android expects the card to play anyway.
+        unawaited(_openProgress(progress, playDirectly: true));
+    }
   }
 
   void _openNextChannel() => unawaited(_switchChannel(1));
@@ -1556,18 +1948,31 @@ class AppShellState extends ConsumerState<AppShell>
   }
 
   /// Lets a descendant enter/exit the same immersive full-screen state as
-  /// `_pushDetail(fullScreen: true)` - sidebar hidden, bottom nav hidden —
-  /// without going through a go_router push itself. Needed for screens
-  /// like the DVR series-rule Options page, which is opened via a plain
-  /// `Navigator.push` (not a route) from a tab that isn't already
-  /// immersive (the Series Rules tab, unlike Show Detail).
-  void _enterFullScreenDetail() => setState(() => _fullScreenDetailDepth++);
+  /// `_pushDetail(fullScreen: true)` (sidebar and bottom nav hidden) without
+  /// going through a go_router push itself. Live TV and Sports use it around
+  /// Multiview, which opens via a plain `Navigator.push`. Multiview starts
+  /// its own players, so a floating one is fully torn down before this
+  /// completes (see EpgPreviewPlayerController).
+  Future<void> _enterFullScreenDetail() async {
+    setState(() => _fullScreenDetailDepth++);
+    if (_playerMinimized) await _closePlayer();
+  }
 
   void _exitFullScreenDetail() {
     if (mounted) setState(() => _fullScreenDetailDepth--);
   }
 
-  Future<void> _openProgress(Progress progress) async {
+  /// Plays a Continue Watching entry. [playDirectly] (a home screen card,
+  /// which Android expects to resume) skips the resume and Up Next choices:
+  /// a partly watched item resumes where it was left, an Up Next episode
+  /// starts.
+  Future<void> _openProgress(
+    Progress progress, {
+    bool playDirectly = false,
+  }) async {
+    final resumeAt = playDirectly && progress.positionSeconds >= 30
+        ? progress.positionSeconds.toDouble()
+        : null;
     if (progress.contentType == ContentType.vod) {
       final item = await _appState.catalogRepository.activeItemById<VodItem>(
         kind: kCatalogKindVod,
@@ -1582,6 +1987,7 @@ class AppShellState extends ConsumerState<AppShell>
               title: progress.title ?? item.name,
               type: 'vod',
               streamId: item.id,
+              startPosition: resumeAt,
               metadata: <String, Object?>{
                 'container_extension': item.containerExtension,
                 if (progress.backdropUrl != null)
@@ -1608,7 +2014,7 @@ class AppShellState extends ConsumerState<AppShell>
         id: progress.seriesId!,
       );
       if (series != null && mounted) {
-        if (progress.upNext) {
+        if (progress.upNext && !playDirectly) {
           // Nothing to resume, but the viewer may want to skip this episode:
           // marking it watched surfaces the one after it as "up next".
           final l = AppLocalizations.of(context);
@@ -1644,6 +2050,7 @@ class AppShellState extends ConsumerState<AppShell>
               streamId: progress.streamId,
               seriesId: progress.seriesId,
               seasonNumber: progress.seasonNumber,
+              startPosition: resumeAt,
               metadata: <String, Object?>{
                 if (series.tmdbId != null) 'tmdb_id': series.tmdbId,
                 if (series.year != null) 'year': series.year,
@@ -1716,9 +2123,12 @@ class AppShellState extends ConsumerState<AppShell>
         onSidebarActivate: _activateSidebar,
         onSearchShows: _dvrActions.searchEpgShows,
         onShowSelect: _openShow,
-        onRecordingPlay: _openPlayerDirect,
+        onRecordingPlay: _openPlayerFromActions,
         onEnsureEpg: _appState.ensureEpgForChannels,
         useSidebarLayout: shouldUseSidebar(widget.deviceType),
+        liveFavoritesService: _appState.favoritesService,
+        vodFavoritesService: _appState.vodFavoritesService,
+        seriesFavoritesService: _appState.seriesFavoritesService,
       ),
       RouteNames.liveTv => LiveTvScreen(
         favoritesService: _appState.favoritesService,
@@ -1787,6 +2197,7 @@ class AppShellState extends ConsumerState<AppShell>
           progressList: _appState.progressList,
           onSidebarActivate: _activateSidebar,
           useSidebarLayout: shouldUseSidebar(widget.deviceType),
+          viewSettingsService: _appState.viewSettingsService,
           onSetWatchState: (progress, {required watched}) => _setWatchState(
             progress,
             watched: watched,
@@ -1812,7 +2223,7 @@ class AppShellState extends ConsumerState<AppShell>
             isConfigured: _appState.isConfigured,
             useInlineRowActions: shouldUseSidebar(widget.deviceType),
             storageInfo: ref.watch(dvrStorageInfoProvider),
-            onPlay: _openPlayerDirect,
+            onPlay: _openPlayerFromActions,
             onCancelRecording: (uuid) => _appState.cancelDvrRecording(uuid),
             onCancelAndDeleteRecording: _dvrActions.cancelAndDeleteRecording,
             onDeleteRecording: (uuid) => _appState.deleteDvrRecording(uuid),
@@ -1920,6 +2331,7 @@ class AppShellState extends ConsumerState<AppShell>
   Widget build(BuildContext context) {
     // isConfigured triggers route recalculation on connect/disconnect.
     ref.watch(isConfiguredProvider);
+    _shellRoute = ModalRoute.of(context);
 
     final routes = _mainRoutes;
     _syncSidebarFocusNodes(routes);
@@ -1993,10 +2405,21 @@ class AppShellState extends ConsumerState<AppShell>
     final args = _playerArgs;
     final orch = _playerOrchestrator;
     final playerOpen = args != null && orch != null;
-    final viewerId = _appState.activeViewer?.ulid ?? '';
-    final recordingChannelIds = ref.watch(recordingChannelIdsProvider);
+    // Read again by _buildPlayerLayer; watched here so a change rebuilds.
+    ref.watch(recordingChannelIdsProvider);
+    final playerFloating = playerOpen && _playerMinimized;
+    final playerLayer = _floatsInHost ? null : _buildPlayerLayer(context);
+    if (_floatsInHost) {
+      // Whatever rebuilt AppShell may change the floating player too.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _floatsInHost) _floatingSlot.refresh();
+      });
+    }
     final suppressBrowsingComposition =
-        playerOpen && _playerNativePlaneActive && !_playerHasFailed;
+        playerOpen &&
+        !playerFloating &&
+        _playerNativePlaneActive &&
+        !_playerHasFailed;
 
     // The same Stack whether or not the player is open, so the browsing
     // shell is never reparented when it opens or closes: the EPG preview's
@@ -2004,7 +2427,8 @@ class AppShellState extends ConsumerState<AppShell>
     // same frame (see EpgPreviewPlayerController.lend).
     return NotificationToastOverlay(
       key: _toastKey,
-      onNotificationTap: playerOpen ? null : _onToastTap,
+      onNotificationTap: playerOpen && !playerFloating ? null : _onToastTap,
+      onUserDismiss: _onToastUserDismiss,
       swipeToDismiss: isTouchDeviceType(widget.deviceType),
       child: Stack(
         children: [
@@ -2018,194 +2442,291 @@ class AppShellState extends ConsumerState<AppShell>
               ),
             ),
           ),
-          if (args != null && orch != null)
-            Positioned.fill(
-              child:
-                  widget.playerRouteBuilder?.call(args) ??
-                  PlayerScreen(
-                    key: ValueKey(_playerSessionId),
-                    args: args,
-                    orchestrator: orch,
-                    adoptsPlayingSession: _playerLease != null,
-                    surfaceKey: _playerLease?.surfaceKey,
-                    releasesOrchestratorOnDispose: () =>
-                        _playerReleasesOnDispose,
-                    isHandheld:
-                        widget.deviceType == DeviceType.phone ||
-                        widget.deviceType == DeviceType.tablet,
-                    epgService: _appState.epgService,
-                    xtreamService: _appState.xtreamService,
-                    comskipSettings: _appState.comskipSettings,
-                    syncOffsetStore: _appState.syncOffsetStore,
-                    introDbSettings: _appState.introDbSettings,
-                    hasDvrFeature: _appState.hasDvrFeature,
-                    viewerId: viewerId,
-                    viewSettingsService: _appState.viewSettingsService,
-                    onLiveStreamEnded: args.type == 'live'
-                        ? _handleLiveStreamEnded
-                        : null,
-                    onNextChannel: args.type == 'live'
-                        ? _openNextChannel
-                        : null,
-                    onPreviousChannel: args.type == 'live'
-                        ? _openPreviousChannel
-                        : null,
-                    onReplaceItem: args.type == 'series'
-                        ? _openPlayerDirect
-                        : null,
-                    onRecordProgram:
-                        args.type == 'live' && _appState.hasDvrFeature
-                        ? _handleRecordButtonTap
-                        : null,
-                    onTrackDialogVisibilityChanged:
-                        _setPlayerModalDialogVisible,
-                    isRecordingCurrentChannel:
-                        args.type == 'live' &&
-                        recordingChannelIds.contains(args.streamId),
-                    progressReporter: (progress) {
-                      final aioLookupId =
-                          args.metadata['aio_item_id'] as String?;
-                      final existing = _appState.progressList.firstWhereOrNull(
-                        (p) =>
-                            p.contentType == progress.contentType &&
-                            (p.contentType == ContentType.aiostreams
-                                ? p.aioItemId == aioLookupId
-                                : p.streamId == progress.streamId),
-                      );
-                      final toSave = Progress(
-                        viewerId: progress.viewerId,
-                        contentType: progress.contentType,
-                        streamId: progress.streamId,
-                        positionSeconds: progress.positionSeconds,
-                        durationSeconds:
-                            progress.durationSeconds ??
-                            existing?.durationSeconds,
-                        completed: progress.completed,
-                        seriesId: progress.seriesId ?? existing?.seriesId,
-                        seasonNumber:
-                            progress.seasonNumber ??
-                            (args.metadata['season_number'] as int?) ??
-                            existing?.seasonNumber,
-                        episodeNumber:
-                            progress.episodeNumber ??
-                            (args.metadata['episode_number'] as int?) ??
-                            existing?.episodeNumber,
-                        title:
-                            progress.title ??
-                            args.metadata['title'] as String? ??
-                            args.title,
-                        episodeTitle:
-                            progress.episodeTitle ??
-                            args.metadata['episode_title'] as String? ??
-                            existing?.episodeTitle,
-                        seriesName:
-                            progress.seriesName ??
-                            args.metadata['series_name'] as String? ??
-                            existing?.seriesName,
-                        thumbnailUrl:
-                            progress.thumbnailUrl ??
-                            args.metadata['thumbnail_url'] as String? ??
-                            existing?.thumbnailUrl,
-                        backdropUrl:
-                            progress.backdropUrl ??
-                            args.metadata['backdrop_url'] as String? ??
-                            existing?.backdropUrl,
-                        rating:
-                            progress.rating ??
-                            args.metadata['rating'] as String? ??
-                            existing?.rating,
-                        runtime:
-                            progress.runtime ??
-                            args.metadata['duration'] as String? ??
-                            existing?.runtime,
-                        plot:
-                            progress.plot ??
-                            args.metadata['plot'] as String? ??
-                            existing?.plot,
-                        genre: progress.genre ?? existing?.genre,
-                        year:
-                            progress.year ??
-                            args.metadata['year'] as String? ??
-                            existing?.year,
-                      );
-                      final aioItemId = args.metadata['aio_item_id'] as String?;
-                      final aioIntegrationId =
-                          args.metadata['aio_integration_id'] as int?;
-                      final aioToSave = aioItemId != null
-                          ? Progress(
-                              viewerId: toSave.viewerId,
-                              contentType: ContentType.aiostreams,
-                              streamId: 0,
-                              positionSeconds: toSave.positionSeconds,
-                              durationSeconds: toSave.durationSeconds,
-                              completed: toSave.completed,
-                              seasonNumber: toSave.seasonNumber,
-                              episodeNumber: toSave.episodeNumber,
-                              title: toSave.title,
-                              episodeTitle: toSave.episodeTitle,
-                              thumbnailUrl: toSave.thumbnailUrl,
-                              backdropUrl: toSave.backdropUrl,
-                              rating: toSave.rating,
-                              runtime: toSave.runtime,
-                              plot: toSave.plot,
-                              genre: toSave.genre,
-                              year: toSave.year,
-                              aioItemId: aioItemId,
-                              aioIntegrationId: aioIntegrationId,
-                            )
-                          : null;
-                      if (aioToSave != null) {
-                        if (_appState.sourceType == AppSourceType.xtream) {
-                          unawaited(
-                            _appState.xtreamService
-                                .reportPlaybackProgress(aioToSave)
-                                .catchError((_) => false),
-                          );
-                        }
-                        unawaited(
-                          _appState.resumeService.save(aioToSave).then((_) {
-                            if (mounted) {
-                              _appState.updateProgressEntry(aioToSave);
-                            }
-                          }),
-                        );
-                      } else {
-                        if (_appState.sourceType == AppSourceType.xtream) {
-                          unawaited(
-                            _appState.xtreamService
-                                .reportPlaybackProgress(toSave)
-                                .catchError((_) => false),
-                          );
-                        }
-                        unawaited(
-                          _appState.resumeService.save(toSave).then((_) {
-                            if (mounted) _appState.updateProgressEntry(toSave);
-                          }),
-                        );
-                      }
-                    },
-                    watchHistoryServices: [
-                      _appState.simklService,
-                      _appState.traktService,
-                      _appState.mdblistService,
-                    ],
-                    onlineSubtitleService: _appState.onlineSubtitleService,
-                    onlineSubtitleSettings: _appState.onlineSubtitleSettings,
-                    onPlaybackFailure: () {
-                      if (!mounted) return;
-                      setState(() => _playerHasFailed = true);
-                      unawaited(_systemUiPolicy.applyBrowsing());
-                    },
-                    onClose: _closePlayer,
-                    backController: _playerBackController,
-                    // Through the shared echo guard: the player handles the key
-                    // and the platform popRoute that follows it would otherwise
-                    // close the player right after the key hid its OSD.
-                    onBackKey: _handleShortcutBack,
-                  ),
-            ),
+          // Under the player layer, so a floating player covers it rather
+          // than the other way round.
+          EpgSweepCompactIndicator(
+            progress: _epgSweepIndicator.compactProgress,
+            touch: isTouchDeviceType(widget.deviceType),
+            hidden: playerOpen && !playerFloating,
+          ),
+          ?playerLayer,
         ],
       ),
+    );
+  }
+
+  /// The player, full screen or floating: in AppShell's own Stack, or (while
+  /// it floats, see [_floatsInHost]) in the FloatingPlayerHost above the
+  /// Navigator. The same widgets either way, with [_playerFrameKey] moving
+  /// them between the two without a remount.
+  Widget? _buildPlayerLayer(BuildContext context) {
+    final args = _playerArgs;
+    final orch = _playerOrchestrator;
+    if (args == null || orch == null) return null;
+    final playerFloating = _playerMinimized;
+    final useSidebar = shouldUseSidebar(widget.deviceType);
+    final viewerId = _appState.activeViewer?.ulid ?? '';
+    final recordingChannelIds = ref.read(recordingChannelIdsProvider);
+    // Pointer and touch only: a TV remote reaches the floating player
+    // through the sidebar's Now Playing entry instead.
+    final floatingButtons = widget.deviceType == DeviceType.tv
+        ? _FloatingButtons.none
+        // Nothing may paint over an Android Hybrid Composition view (it can
+        // be left black), so there they sit above the video instead.
+        : HostPlatform.isAndroid
+        ? _FloatingButtons.above
+        : _FloatingButtons.overlay;
+    return Positioned.fromRect(
+      rect: playerFloating
+          ? _floatingPlayerRect(
+              MediaQuery.sizeOf(context),
+              MediaQuery.paddingOf(context),
+              clearBottomNav: !useSidebar && !_fullScreenDetailActive,
+              buttonStripHeight: floatingButtons == _FloatingButtons.above
+                  ? _PlayerFrame.buttonStripHeight
+                  : 0,
+            )
+          : Offset.zero & MediaQuery.sizeOf(context),
+      child: _PlayerFrame(
+        key: _playerFrameKey,
+        floating: playerFloating,
+        buttons: floatingButtons,
+        onExpand: _expandPlayer,
+        onClose: _closeFloatingPlayer,
+        onMenu: _showFloatingPlayerMenu,
+        child:
+            widget.playerRouteBuilder?.call(args) ??
+            PlayerScreen(
+              key: ValueKey(_playerSessionId),
+              args: args,
+              orchestrator: orch,
+              adoptsPlayingSession: _playerLease != null,
+              surfaceKey: _playerSurfaceKey,
+              releasesOrchestratorOnDispose: () => _playerReleasesOnDispose,
+              isHandheld:
+                  widget.deviceType == DeviceType.phone ||
+                  widget.deviceType == DeviceType.tablet,
+              epgService: _appState.epgService,
+              xtreamService: _appState.xtreamService,
+              comskipSettings: _appState.comskipSettings,
+              syncOffsetStore: _appState.syncOffsetStore,
+              introDbSettings: _appState.introDbSettings,
+              hasDvrFeature: _appState.hasDvrFeature,
+              viewerId: viewerId,
+              viewSettingsService: _appState.viewSettingsService,
+              onLiveStreamEnded: args.type == 'live'
+                  ? _handleLiveStreamEnded
+                  : null,
+              onNextChannel: args.type == 'live' ? _openNextChannel : null,
+              onPreviousChannel: args.type == 'live'
+                  ? _openPreviousChannel
+                  : null,
+              onReplaceItem: args.type == 'series' || args.dvrWindow != null
+                  ? _openPlayerDirect
+                  : null,
+              fetchDvrRecording: _appState.xtreamService.getDvrRecording,
+              onRecordProgram: args.type == 'live' && _appState.hasDvrFeature
+                  ? _handleRecordButtonTap
+                  : null,
+              onTrackDialogVisibilityChanged: _setPlayerModalDialogVisible,
+              isRecordingCurrentChannel:
+                  args.type == 'live' &&
+                  recordingChannelIds.contains(args.streamId),
+              progressReporter: (progress) {
+                // Recordings resume from the DVR screen, not from Continue
+                // Watching, so their position is only kept on the editor.
+                if (progress.contentType == ContentType.dvrRecording) {
+                  unawaited(
+                    _appState.xtreamService
+                        .reportPlaybackProgress(progress)
+                        .catchError((_) => false),
+                  );
+                  return;
+                }
+                final aioLookupId = args.metadata['aio_item_id'] as String?;
+                final existing = _appState.progressList.firstWhereOrNull(
+                  (p) =>
+                      p.contentType == progress.contentType &&
+                      (p.contentType == ContentType.aiostreams
+                          ? p.aioItemId == aioLookupId
+                          : p.streamId == progress.streamId),
+                );
+                final toSave = Progress(
+                  viewerId: progress.viewerId,
+                  contentType: progress.contentType,
+                  streamId: progress.streamId,
+                  positionSeconds: progress.positionSeconds,
+                  durationSeconds:
+                      progress.durationSeconds ?? existing?.durationSeconds,
+                  completed: progress.completed,
+                  seriesId: progress.seriesId ?? existing?.seriesId,
+                  seasonNumber:
+                      progress.seasonNumber ??
+                      (args.metadata['season_number'] as int?) ??
+                      existing?.seasonNumber,
+                  episodeNumber:
+                      progress.episodeNumber ??
+                      (args.metadata['episode_number'] as int?) ??
+                      existing?.episodeNumber,
+                  title:
+                      progress.title ??
+                      args.metadata['title'] as String? ??
+                      args.title,
+                  episodeTitle:
+                      progress.episodeTitle ??
+                      args.metadata['episode_title'] as String? ??
+                      existing?.episodeTitle,
+                  seriesName:
+                      progress.seriesName ??
+                      args.metadata['series_name'] as String? ??
+                      existing?.seriesName,
+                  thumbnailUrl:
+                      progress.thumbnailUrl ??
+                      args.metadata['thumbnail_url'] as String? ??
+                      existing?.thumbnailUrl,
+                  backdropUrl:
+                      progress.backdropUrl ??
+                      args.metadata['backdrop_url'] as String? ??
+                      existing?.backdropUrl,
+                  rating:
+                      progress.rating ??
+                      args.metadata['rating'] as String? ??
+                      existing?.rating,
+                  runtime:
+                      progress.runtime ??
+                      args.metadata['duration'] as String? ??
+                      existing?.runtime,
+                  plot:
+                      progress.plot ??
+                      args.metadata['plot'] as String? ??
+                      existing?.plot,
+                  genre: progress.genre ?? existing?.genre,
+                  year:
+                      progress.year ??
+                      args.metadata['year'] as String? ??
+                      existing?.year,
+                );
+                final aioItemId = args.metadata['aio_item_id'] as String?;
+                final aioIntegrationId =
+                    args.metadata['aio_integration_id'] as int?;
+                final aioToSave = aioItemId != null
+                    ? Progress(
+                        viewerId: toSave.viewerId,
+                        contentType: ContentType.aiostreams,
+                        streamId: 0,
+                        positionSeconds: toSave.positionSeconds,
+                        durationSeconds: toSave.durationSeconds,
+                        completed: toSave.completed,
+                        seasonNumber: toSave.seasonNumber,
+                        episodeNumber: toSave.episodeNumber,
+                        title: toSave.title,
+                        episodeTitle: toSave.episodeTitle,
+                        thumbnailUrl: toSave.thumbnailUrl,
+                        backdropUrl: toSave.backdropUrl,
+                        rating: toSave.rating,
+                        runtime: toSave.runtime,
+                        plot: toSave.plot,
+                        genre: toSave.genre,
+                        year: toSave.year,
+                        aioItemId: aioItemId,
+                        aioIntegrationId: aioIntegrationId,
+                      )
+                    : null;
+                if (aioToSave != null) {
+                  if (_appState.sourceType == AppSourceType.xtream) {
+                    unawaited(
+                      _appState.xtreamService
+                          .reportPlaybackProgress(aioToSave)
+                          .catchError((_) => false),
+                    );
+                  }
+                  unawaited(
+                    _appState.resumeService.save(aioToSave).then((_) {
+                      if (mounted) {
+                        _appState.updateProgressEntry(aioToSave);
+                      }
+                    }),
+                  );
+                } else {
+                  if (_appState.sourceType == AppSourceType.xtream) {
+                    unawaited(
+                      _appState.xtreamService
+                          .reportPlaybackProgress(toSave)
+                          .catchError((_) => false),
+                    );
+                  }
+                  unawaited(
+                    _appState.resumeService.save(toSave).then((_) {
+                      if (mounted) {
+                        _appState.updateProgressEntry(toSave);
+                      }
+                    }),
+                  );
+                }
+              },
+              watchHistoryServices: [
+                _appState.simklService,
+                _appState.traktService,
+                _appState.mdblistService,
+              ],
+              onlineSubtitleService: _appState.onlineSubtitleService,
+              onlineSubtitleSettings: _appState.onlineSubtitleSettings,
+              onPlaybackFailure: () {
+                if (!mounted) return;
+                // Floating, the error screen isn't shown: just close.
+                if (_playerMinimized) {
+                  unawaited(_closePlayer());
+                  return;
+                }
+                setState(() => _playerHasFailed = true);
+                unawaited(_systemUiPolicy.applyBrowsing());
+              },
+              onClose: _closePlayer,
+              // Phones and tablets use the system PiP instead: the floating
+              // window is too small there and blocks auto-PiP while shown.
+              onMinimize: _isNativeMobile ? null : _minimizePlayer,
+              minimized: playerFloating,
+              backController: _playerBackController,
+              // Through the shared echo guard: the player handles the key
+              // and the platform popRoute that follows it would otherwise
+              // close the player right after the key hid its OSD.
+              onBackKey: _handleShortcutBack,
+            ),
+      ),
+    );
+  }
+
+  /// [_buildPlayerLayer] for the FloatingPlayerHost, which lays it out in a
+  /// Stack of its own.
+  Widget _buildFloatingPlayerLayer(BuildContext context) {
+    if (!_floatsInHost) return const SizedBox.shrink();
+    final layer = _buildPlayerLayer(context);
+    return layer == null ? const SizedBox.shrink() : Stack(children: [layer]);
+  }
+
+  /// Where the floating player sits: the bottom-right corner, clear of the
+  /// TV overscan margin, the system insets and (on phones) the bottom nav.
+  /// [buttonStripHeight] is added above the video for its buttons.
+  static Rect _floatingPlayerRect(
+    Size screen,
+    EdgeInsets safeArea, {
+    required bool clearBottomNav,
+    double buttonStripHeight = 0,
+  }) {
+    final compact = screen.shortestSide < 600;
+    final width = (screen.width * (compact ? 0.5 : 0.28)).clamp(200.0, 560.0);
+    final height = width * 9 / 16;
+    final margin = (screen.width * 0.025).clamp(16.0, 48.0);
+    final right = margin + safeArea.right;
+    final bottom =
+        margin +
+        safeArea.bottom +
+        (clearBottomNav ? kBottomNavigationBarHeight : 0);
+    return Rect.fromLTWH(
+      screen.width - right - width,
+      screen.height - bottom - height - buttonStripHeight,
+      width,
+      height + buttonStripHeight,
     );
   }
 
@@ -2264,6 +2785,13 @@ class AppShellState extends ConsumerState<AppShell>
                 onNavigate: _navigateTo,
                 onActivateSidebar: _activateSidebar,
                 onDeactivateSidebar: _deactivateSidebar,
+                nowPlayingFocusNode: _playerMinimized
+                    ? _nowPlayingFocusNode
+                    : null,
+                onOpenNowPlaying: _playerMinimized ? _expandPlayer : null,
+                onNowPlayingMenu: _playerMinimized
+                    ? _showFloatingPlayerMenu
+                    : null,
               ),
             ),
           );
@@ -2291,10 +2819,10 @@ class AppShellState extends ConsumerState<AppShell>
             backgroundColor: Theme.of(context).colorScheme.surface,
             body: Stack(
               children: [
-                const Positioned.fill(
-                  child: DecoratedBox(decoration: kAppGradientBg),
-                ),
-                content,
+                const Positioned.fill(child: AppPaletteBackground()),
+                // One background spans the window, sidebar included; pages
+                // inside skip their own so it doesn't restart beside it.
+                AppPaletteBackgroundScope(child: content),
                 sidebar,
                 if (showMacTitlebar)
                   Positioned(
@@ -2356,7 +2884,7 @@ class AppShellState extends ConsumerState<AppShell>
               items: [
                 ...routes.take(primaryCount).map((route) {
                   return BottomNavigationBarItem(
-                    icon: Icon(_routeIcon(route)),
+                    icon: AppIcon(_routeIcon(route)),
                     label: navigationRouteLabel(context, route),
                   );
                 }),
@@ -2365,7 +2893,7 @@ class AppShellState extends ConsumerState<AppShell>
                     icon: Badge(
                       isLabelVisible: overflowUnread > 0,
                       label: Text('$overflowUnread'),
-                      child: const Icon(Icons.more_vert),
+                      child: const AppIcon(Icons.more_vert),
                     ),
                     label: AppLocalizations.of(context).navMore,
                   ),
@@ -2396,7 +2924,7 @@ class AppShellState extends ConsumerState<AppShell>
                       overflowRoutes[i] == RouteNames.notifications &&
                       unreadCount > 0,
                   label: Text('$unreadCount'),
-                  child: Icon(_routeIcon(overflowRoutes[i])),
+                  child: AppIcon(_routeIcon(overflowRoutes[i])),
                 ),
                 title: Text(
                   navigationRouteLabel(sheetContext, overflowRoutes[i]),
@@ -2472,5 +3000,214 @@ class _MenuAction extends Action<_MenuIntent> {
   Object? invoke(_MenuIntent intent) {
     onMenu();
     return null;
+  }
+}
+
+enum _FloatingPlayerAction { expand, close }
+
+/// Where the floating player's Expand and Close go.
+enum _FloatingButtons {
+  /// None (TV: the sidebar's Now Playing entry stands in).
+  none,
+
+  /// In a strip above the video (Android, see [_PlayerFrame.buttonStripHeight]).
+  above,
+
+  /// Over the video's top-right corner.
+  overlay,
+}
+
+/// Holds the player full screen and floating alike, with the same widgets
+/// either way: a different structure would remount PlayerScreen and its
+/// native video view, restarting the stream. Floating, nothing inside takes
+/// focus or pointer input: a tap or click shows or hides Expand and Close
+/// (placed by [buttons]; hovering shows them too), and a long press or right
+/// click opens [onMenu].
+class _PlayerFrame extends StatefulWidget {
+  const _PlayerFrame({
+    super.key,
+    required this.floating,
+    required this.buttons,
+    required this.onExpand,
+    required this.onClose,
+    required this.onMenu,
+    required this.child,
+  });
+
+  final bool floating;
+  final _FloatingButtons buttons;
+  final VoidCallback onExpand;
+  final VoidCallback onClose;
+  final VoidCallback onMenu;
+  final Widget child;
+
+  /// Room above the video for the buttons in [_FloatingButtons.above].
+  static const double buttonStripHeight = 52;
+
+  @override
+  State<_PlayerFrame> createState() => _PlayerFrameState();
+}
+
+class _PlayerFrameState extends State<_PlayerFrame> {
+  static const _radius = BorderRadius.all(Radius.circular(8));
+
+  bool _hovered = false;
+  bool _controlsShown = false;
+
+  void _setHovered(bool hovered) {
+    if (_hovered != hovered) setState(() => _hovered = hovered);
+  }
+
+  @override
+  void didUpdateWidget(_PlayerFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Each time it floats again, it starts on just the picture.
+    if (!widget.floating) _controlsShown = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final floating = widget.floating;
+    final controlsVisible = floating && (_hovered || _controlsShown);
+    final above = controlsVisible && widget.buttons == _FloatingButtons.above;
+    final overlay =
+        controlsVisible && widget.buttons == _FloatingButtons.overlay;
+    // The strip's room stays reserved while it is hidden, so the video
+    // doesn't jump when it shows.
+    final videoTop = floating && widget.buttons == _FloatingButtons.above
+        ? _PlayerFrame.buttonStripHeight
+        : 0.0;
+    return MouseRegion(
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(top: videoTop),
+            // Shadow and rounded corners only: nothing paints over the video
+            // except the overlay buttons, never used on Android.
+            child: DecoratedBox(
+              decoration: floating
+                  ? BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: _radius,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    )
+                  : const BoxDecoration(),
+              child: ClipRRect(
+                borderRadius: floating ? _radius : BorderRadius.zero,
+                clipBehavior: floating ? Clip.antiAlias : Clip.none,
+                child: ExcludeFocus(
+                  excluding: floating,
+                  child: IgnorePointer(
+                    ignoring: floating,
+                    child: widget.child,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (floating)
+            Positioned.fill(
+              top: videoTop,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.buttons == _FloatingButtons.none
+                      ? null
+                      : () => setState(() => _controlsShown = !_controlsShown),
+                  onLongPress: widget.onMenu,
+                  onSecondaryTap: widget.onMenu,
+                ),
+              ),
+            ),
+          if (overlay)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 64,
+              child: IgnorePointer(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(8),
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black54, Colors.transparent],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (above || overlay)
+            Positioned(
+              top: overlay ? 6 : 0,
+              right: overlay ? 6 : 0,
+              child: _FloatingPlayerButtons(
+                onExpand: widget.onExpand,
+                onClose: widget.onClose,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Expand and Close on a solid, raised pill, so they read over the video
+/// and over any screen behind the floating player alike.
+class _FloatingPlayerButtons extends StatelessWidget {
+  const _FloatingPlayerButtons({
+    required this.onExpand,
+    required this.onClose,
+  });
+
+  final VoidCallback onExpand;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return ExcludeFocus(
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        elevation: 6,
+        shape: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIconButton(
+                icon: Icons.open_in_full_rounded,
+                tooltip: l.playerExpand,
+                dense: true,
+                onPressed: onExpand,
+              ),
+              const SizedBox(width: 4),
+              AppIconButton(
+                icon: Icons.close_rounded,
+                tooltip: l.close,
+                dense: true,
+                onPressed: onClose,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -36,6 +36,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get navSettings => 'Einstellungen';
 
   @override
+  String get navNowPlaying => 'Aktuelle Wiedergabe';
+
+  @override
   String get navMore => 'Mehr';
 
   @override
@@ -333,6 +336,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get epgKeyHoldOk => 'OK halten';
 
   @override
+  String epgSweepCompactLabel(int percent) {
+    return 'Guide $percent %';
+  }
+
+  @override
   String get epgSweepLoadingTitle => 'Programmführer wird geladen';
 
   @override
@@ -356,6 +364,19 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get playerStartFromBeginning => 'Von vorne abspielen';
+
+  @override
+  String get playerWatchLive => 'Live ansehen';
+
+  @override
+  String get dvrRecordingInProgress => 'Aufnahme läuft';
+
+  @override
+  String get dvrFinishing => 'Aufnahme wird fertiggestellt…';
+
+  @override
+  String get dvrStreamStopped =>
+      'Die Wiedergabe dieser Aufnahme wurde beendet.';
 
   @override
   String get playerPlay => 'Abspielen';
@@ -486,6 +507,30 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsSectionDisplay => 'Anzeige';
+
+  @override
+  String get settingsSectionAndroidHomeScreen => 'Android TV-Startbildschirm';
+
+  @override
+  String get settingsAndroidHomeWatchNext => 'Weiterschauen';
+
+  @override
+  String get settingsAndroidHomeWatchNextHint =>
+      'Zeigt Weiterschauen, einschließlich der nächsten Folgen, als M3U TV-Zeile auf dem Startbildschirm und in dessen Zeile „Als Nächstes ansehen“, mit Fortschrittsbalken.';
+
+  @override
+  String get settingsAndroidHomeOnNow => 'Kanal „Jetzt läuft“';
+
+  @override
+  String get settingsAndroidHomeOnNowHint =>
+      'Fügt dem Startbildschirm eine Zeile mit deinen Live-TV-Kanälen und ihrem aktuellen Programm hinzu, in deiner Live-TV-Sortierung. Wird auch bei geschlossener App aktualisiert.';
+
+  @override
+  String get settingsAndroidHomeSports => 'Sportkanal';
+
+  @override
+  String get settingsAndroidHomeSportsHint =>
+      'Fügt dem Startbildschirm eine Zeile mit den heutigen Spielen hinzu, die deine Kanäle zeigen, wie in der Sportzeile der Startseite.';
 
   @override
   String get settingsSectionFilters => 'Filter';
@@ -863,7 +908,68 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get settingsAppViewRelease => 'Release ansehen';
+  String get appUpdateTitle => 'M3U TV aktualisieren';
+
+  @override
+  String get appUpdateInstall => 'Update installieren';
+
+  @override
+  String appUpdateNoticeInstallBody(String version) {
+    return 'Version $version ist bereit. Auswählen, um sie herunterzuladen und zu installieren.';
+  }
+
+  @override
+  String get appUpdatePermissionMessage =>
+      'Um sich selbst zu aktualisieren, braucht M3U TV die Berechtigung, Apps zu installieren. Öffne die Einstellungen, erlaube M3U TV die Installation unbekannter Apps und kehre dann hierher zurück.';
+
+  @override
+  String get appUpdateOpenSettings => 'Einstellungen öffnen';
+
+  @override
+  String appUpdateDownloading(String version) {
+    return 'Version $version wird heruntergeladen...';
+  }
+
+  @override
+  String appUpdateProgress(String received, String total) {
+    return '$received von $total MB';
+  }
+
+  @override
+  String appUpdateProgressUnknown(String received) {
+    return '$received MB';
+  }
+
+  @override
+  String get appUpdateConfirm =>
+      'Bestätige das Update, wenn Android danach fragt. M3U TV wird während der Installation geschlossen; öffne es danach erneut, um die neue Version zu nutzen.';
+
+  @override
+  String get appUpdateRetry => 'Erneut versuchen';
+
+  @override
+  String get appUpdateDownloadFailed =>
+      'Der Download ist fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.';
+
+  @override
+  String get appUpdateChecksumFailed =>
+      'Der Download stimmte nicht mit der veröffentlichten Prüfsumme überein und wurde verworfen. Versuche es erneut.';
+
+  @override
+  String get appUpdateCancelled => 'Das Update wurde abgebrochen.';
+
+  @override
+  String get appUpdateConflict =>
+      'Android aktualisiert diese Kopie von M3U TV nicht direkt, da sie aus einer anderen Quelle (z. B. Google Play) installiert wurde. Deinstalliere sie und installiere dann die neueste Version von GitHub.';
+
+  @override
+  String get appUpdateStorage =>
+      'Es ist nicht genug freier Speicher vorhanden, um das Update zu installieren.';
+
+  @override
+  String appUpdateInstallFailed(String reason) {
+    return 'Das Update konnte nicht installiert werden: $reason';
+  }
 
   @override
   String get settingsAppScanQr => 'Scannen, um auf deinem Handy zu öffnen';
@@ -899,9 +1005,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsReleaseNotesUpToDate => 'Du nutzt die neueste Version';
-
-  @override
-  String get settingsReleaseNotesViewOnGithub => 'Alle auf GitHub ansehen';
 
   @override
   String get settingsReleaseNotesNoneForVersion =>
@@ -1037,6 +1140,14 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get homeUpNext => 'Als Nächstes';
+
+  @override
+  String get homeScreenOnNowChannel => 'Jetzt läuft';
+
+  @override
+  String homeScreenOnNowDescription(String channel, String start, String end) {
+    return '$channel · $start - $end';
+  }
 
   @override
   String get continueWatchingItemUnavailable =>
@@ -1586,6 +1697,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get playerExitFullscreen => 'Vollbild beenden';
 
   @override
+  String get playerMinimize => 'Minimieren';
+
+  @override
+  String get playerExpand => 'Vergrößern';
+
+  @override
   String get playerSeekUnavailableTranscoding =>
       'Spulen ist während der Transkodierung nicht verfügbar';
 
@@ -1946,6 +2063,19 @@ class AppLocalizationsDe extends AppLocalizations {
       'Mit OK Vorschau starten';
 
   @override
+  String get settingsGuideSyncIndicator =>
+      'Fortschritt der Guide-Synchronisierung';
+
+  @override
+  String get settingsGuideSyncIndicatorFull => 'Vollständige Benachrichtigung';
+
+  @override
+  String get settingsGuideSyncIndicatorCompact => 'Kompakt';
+
+  @override
+  String get settingsGuideSyncIndicatorOff => 'Aus';
+
+  @override
   String get settingsEpgPreviewDelay => 'Vorschau-Verzögerung';
 
   @override
@@ -2017,6 +2147,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsHomeScreenStyleRich => 'Spotlight';
 
   @override
+  String get settingsMobileHomeSpotlight => 'Home-Spotlight';
+
+  @override
+  String get settingsMobileHomeSpotlightSubtitle =>
+      'Hervorgehobene Titel oben auf der Startseite durchwischen';
+
+  @override
   String get settingsSectionPlayer => 'Player';
 
   @override
@@ -2056,6 +2193,13 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsHideOverlayOnStartHint =>
       'Streams starten nur mit dem Bild, ohne Steuerelemente und Senderinfos. Drücke eine beliebige Taste oder tippe auf den Bildschirm, um sie einzublenden.';
+
+  @override
+  String get settingsBackMinimizesPlayer => 'Zurück minimiert den Player';
+
+  @override
+  String get settingsBackMinimizesPlayerHint =>
+      'Zurück verkleinert die Wiedergabe auf ein schwebendes Fenster, damit du weiter stöbern kannst, statt sie zu beenden. Schließe das schwebende Fenster, um sie zu beenden.';
 
   @override
   String get settingsBackgroundAudio => 'Audio im Hintergrund';
@@ -2118,6 +2262,51 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsFontSizeVeryLarge => 'Sehr groß';
+
+  @override
+  String get settingsColorTheme => 'Farbschema';
+
+  @override
+  String get settingsColorThemePreview => 'Vorschau';
+
+  @override
+  String get settingsColorThemePresets => 'Vorlagen';
+
+  @override
+  String get settingsColorThemeTv => 'M3U TV';
+
+  @override
+  String get settingsColorThemeEditor => 'M3U Editor';
+
+  @override
+  String get settingsColorThemeProxy => 'M3U Proxy';
+
+  @override
+  String get settingsColorThemeOled => 'OLED-Schwarz';
+
+  @override
+  String get settingsColorThemeDracula => 'Dracula';
+
+  @override
+  String get settingsColorThemeCyberpunk => 'Cyberpunk';
+
+  @override
+  String get settingsColorPrimary => 'Primär';
+
+  @override
+  String get settingsColorIcons => 'Symbole';
+
+  @override
+  String get settingsColorSecondary => 'Sekundär';
+
+  @override
+  String get settingsColorSelected => 'Ausgewählt';
+
+  @override
+  String get settingsColorSurface => 'Oberfläche';
+
+  @override
+  String get settingsColorCard => 'Karte';
 
   @override
   String get personDetailsFilmography => 'Filmografie';
@@ -2696,4 +2885,7 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get carPlaySignInHint =>
       'Öffne M3U TV auf deinem iPhone, um dich anzumelden.';
+
+  @override
+  String get homeSpotlightMoreInfo => 'Mehr Infos';
 }

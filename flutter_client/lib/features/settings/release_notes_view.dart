@@ -9,13 +9,11 @@ import 'package:m3u_tv/services/app_version_service.dart';
 import 'package:m3u_tv/services/release_notes_service.dart';
 import 'package:m3u_tv/shared/app_button.dart';
 import 'package:m3u_tv/shared/app_callout.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/app_loading_indicator.dart';
-import 'package:m3u_tv/shared/app_modal.dart';
 import 'package:m3u_tv/shared/dpad_ink_well.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
-import 'package:m3u_tv/shared/qr_link_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Settings "What's New" sub-page: read the `m3u-tv` GitHub release notes one
 /// version at a time. A single full-width reading view driven on both axes -
@@ -35,9 +33,7 @@ class ReleaseNotesView extends StatefulWidget {
   final ReleaseNotesService? releaseNotesService;
   final AppVersionService? appVersionService;
 
-  /// TV can't open a link (and tvOS has no browser to hand off to), so the
-  /// GitHub button shows a QR code to scan instead, and the remote hint row
-  /// is shown under the notes.
+  /// Shows the remote hint row under the notes.
   final bool isTv;
 
   /// Threaded into the pushed version picker so Android TV's hardware Back
@@ -49,8 +45,6 @@ class ReleaseNotesView extends StatefulWidget {
 }
 
 class _ReleaseNotesViewState extends State<ReleaseNotesView> {
-  static const _githubReleasesUrl = 'https://github.com/m3ue/m3u-tv/releases';
-
   late final ReleaseNotesService _service =
       widget.releaseNotesService ?? ReleaseNotesService();
   late final AppVersionService _versionService =
@@ -183,7 +177,7 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
                   _BadgePill(badge: _badgeFor(_releases[i])),
                   if (i == _selectedIndex) ...[
                     const SizedBox(width: 8),
-                    Icon(
+                    AppIcon(
                       Icons.check,
                       color: Theme.of(pageContext).colorScheme.primary,
                     ),
@@ -198,28 +192,6 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
     if (picked == null || !mounted) return;
     _select(picked);
     _notesFocusNode.requestFocus();
-  }
-
-  void _openGithub() {
-    if (widget.isTv) {
-      showAppDialog<void>(
-        context: context,
-        builder: (dialogContext) => QrLinkDialog(
-          title: AppLocalizations.of(
-            dialogContext,
-          ).settingsReleaseNotesViewOnGithub,
-          url: _githubReleasesUrl,
-          memoryKey: 'release-notes-github-qr',
-        ),
-      );
-      return;
-    }
-    unawaited(
-      launchUrl(
-        Uri.parse(_githubReleasesUrl),
-        mode: LaunchMode.externalApplication,
-      ),
-    );
   }
 
   @override
@@ -292,8 +264,6 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
               _StatusBar(
                 currentVersion: _currentVersion,
                 newerCount: _newerCount(),
-                isTv: widget.isTv,
-                onOpenGithub: _openGithub,
               ),
             ),
             SizedBox(height: 12 * scale),
@@ -346,14 +316,10 @@ class _StatusBar extends StatelessWidget {
   const _StatusBar({
     required this.currentVersion,
     required this.newerCount,
-    required this.isTv,
-    required this.onOpenGithub,
   });
 
   final String? currentVersion;
   final int newerCount;
-  final bool isTv;
-  final VoidCallback onOpenGithub;
 
   @override
   Widget build(BuildContext context) {
@@ -381,12 +347,11 @@ class _StatusBar extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Too narrow for the labelled button beside the status text.
         final compact = constraints.maxWidth < 640;
         return Row(
           children: [
             if (status != null) ...[
-              Icon(status.$1, size: 20 * scale, color: status.$2),
+              AppIcon(status.$1, size: 20 * scale, color: status.$2),
               SizedBox(width: 8 * scale),
             ],
             Expanded(
@@ -404,22 +369,6 @@ class _StatusBar extends StatelessWidget {
                       ),
                     ),
             ),
-            SizedBox(width: 12 * scale),
-            if (compact)
-              AppIconButton(
-                icon: isTv ? Icons.qr_code_2 : Icons.open_in_new,
-                tooltip: l.settingsReleaseNotesViewOnGithub,
-                autoScroll: false,
-                dense: true,
-                onPressed: onOpenGithub,
-              )
-            else
-              AppButton(
-                icon: isTv ? Icons.qr_code_2 : Icons.open_in_new,
-                label: l.settingsReleaseNotesViewOnGithub,
-                autoScroll: false,
-                onPressed: onOpenGithub,
-              ),
           ],
         );
       },
@@ -507,7 +456,7 @@ class _VersionHeader extends StatelessWidget {
                               ),
                             ),
                             SizedBox(width: 2 * scale),
-                            Icon(
+                            AppIcon(
                               Icons.expand_more,
                               size: 22 * scale,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -663,7 +612,7 @@ class _RemoteHints extends StatelessWidget {
     Widget hint(List<IconData> icons, String label) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final icon in icons) Icon(icon, size: iconSize, color: color),
+        for (final icon in icons) AppIcon(icon, size: iconSize, color: color),
         const SizedBox(width: 6),
         Text(label, style: style),
       ],
@@ -1045,7 +994,7 @@ class _SectionCard extends StatelessWidget {
                   color: accent.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 17 * scale, color: accent),
+                child: AppIcon(icon, size: 17 * scale, color: accent),
               ),
               SizedBox(width: 12 * scale),
               Flexible(

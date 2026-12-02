@@ -6,6 +6,7 @@ import 'package:m3u_tv/providers/app_providers.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/xtream_service.dart';
 import 'package:m3u_tv/shared/app_button.dart';
+import 'package:m3u_tv/shared/app_icon.dart';
 import 'package:m3u_tv/shared/dominant_backdrop_color.dart';
 import 'package:m3u_tv/shared/dpad_ink_well.dart';
 import 'package:m3u_tv/shared/formatters.dart';
@@ -207,12 +208,16 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
         !available;
     final rating = result.rating;
     final chips = [
-      if (result.year != null) result.year!,
-      if (result.certification != null) result.certification!,
-      if (rating != null) formatRating(rating.value, source: rating.source),
+      if (result.year != null) MetaChipData.year(result.year!),
+      if (result.certification != null)
+        MetaChipData.certification(result.certification!),
+      if (rating != null)
+        MetaChipData.rating(rating.value, source: rating.source),
       if (result.runtimeMinutes != null)
-        formatRuntime(Duration(minutes: result.runtimeMinutes!)),
-      ...result.genres.take(3),
+        MetaChipData.runtime(
+          formatRuntime(Duration(minutes: result.runtimeMinutes!)),
+        ),
+      for (final genre in result.genres.take(3)) MetaChipData.genre(genre),
     ];
 
     return ItemDetailScaffold(
@@ -455,7 +460,7 @@ class _SeasonToggle extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            AppIcon(
               isSelected ? Icons.check_box : Icons.check_box_outline_blank,
               size: 18,
               color: foreground,
@@ -470,7 +475,7 @@ class _SeasonToggle extends StatelessWidget {
             ),
             if (hasFile) ...[
               const SizedBox(width: 6),
-              Icon(Icons.check_circle, size: 14, color: colorScheme.primary),
+              AppIcon(Icons.check_circle, size: 14, color: colorScheme.primary),
             ],
           ],
         ),

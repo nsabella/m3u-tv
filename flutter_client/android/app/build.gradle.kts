@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -60,6 +61,19 @@ if (releaseSigningRequired && !releaseSigningAvailable) {
         "ANDROID_REQUIRE_RELEASE_SIGNING is enabled, but Android release signing inputs are incomplete or the keystore file is missing.",
     )
 }
+
+// Flutter forwards each --dart-define to Gradle base64-encoded and
+// comma-joined in the `dart-defines` property. M3UTV_SIDELOAD_UPDATER=true
+// (the GitHub release APK) also turns on the in-app updater in Dart, so one
+// flag gates both halves.
+val dartDefines: Map<String, String> =
+    providers.gradleProperty("dart-defines").orNull
+        ?.split(",")
+        ?.filter { it.isNotBlank() }
+        ?.mapNotNull { runCatching { String(Base64.getDecoder().decode(it)) }.getOrNull() }
+        ?.associate { it.substringBefore("=") to it.substringAfter("=", "") }
+        ?: emptyMap()
+val sideloadUpdaterEnabled = dartDefines["M3UTV_SIDELOAD_UPDATER"] == "true"
 
 android {
     namespace = "dev.sparkison.tv"
@@ -126,6 +140,13 @@ android {
             // wired below via the JniLibFolders task dependency.
             jniLibs.srcDir(libmpvLibcxxJniDir)
         }
+        // REQUEST_INSTALL_PACKAGES for the self-updater; the Play bundle is
+        // built without the flag and never declares it.
+        if (sideloadUpdaterEnabled) {
+            for (buildType in listOf("debug", "release")) {
+                getByName(buildType).manifest.srcFile("src/sideload/AndroidManifest.xml")
+            }
+        }
     }
 }
 
@@ -142,6 +163,8 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 }
 
 dependencies {
+    // WindowCompat.enableEdgeToEdge (MainActivity) needs 1.17+.
+    implementation("androidx.core:core:1.17.0")
     implementation("androidx.lifecycle:lifecycle-process:$lifecycleVersion")
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
@@ -153,6 +176,10 @@ dependencies {
     // mpv-build native tarballs -- see android/libmpv/build.gradle.kts.
     implementation(project(":libmpv"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Android TV home screen: Watch Next and the "On Now" channel
+    // (HomeScreenRows), refreshed in the background (HomeScreenRefreshWorker).
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
 
     // Workaround for the Flutter dev-dependency plugin release bug
