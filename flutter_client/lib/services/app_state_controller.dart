@@ -24,6 +24,7 @@ import 'package:m3u_tv/services/dvr_coordinator.dart';
 import 'package:m3u_tv/services/epg_coordinator.dart';
 import 'package:m3u_tv/services/epg_service.dart';
 import 'package:m3u_tv/services/favorites_service.dart';
+import 'package:m3u_tv/services/hidden_live_groups.dart';
 import 'package:m3u_tv/services/introdb_settings.dart';
 import 'package:m3u_tv/services/mdblist_service.dart';
 import 'package:m3u_tv/services/notification_coordinator.dart';
@@ -2334,10 +2335,17 @@ class AppStateController extends ChangeNotifier {
       ]);
       if (_sourceOperationGeneration.isStale(sourceGeneration)) return false;
 
-      final liveCategories = results[0] as List<Category>;
+      final rawLiveCategories = results[0] as List<Category>;
       final vodCategories = results[1] as List<Category>;
       final seriesCategories = results[2] as List<Category>;
-      final channels = results[3] as List<Channel>;
+      // Hidden live groups are dropped before anything downstream sees them:
+      // the persisted catalog (category tabs, All Channels, search, EPG) and
+      // this commit's cache write both derive from these two lists.
+      final liveCategories = filterHiddenLiveCategories(rawLiveCategories);
+      final channels = filterHiddenLiveChannels(
+        rawLiveCategories,
+        results[3] as List<Channel>,
+      );
       final vodItems = results[4] as List<VodItem>;
       final seriesList = results[5] as List<Series>;
       final viewers = results[6] as List<Viewer>;
@@ -2602,7 +2610,11 @@ class AppStateController extends ChangeNotifier {
           sourceKey: sourceKey,
         ))?.data ??
         <Category>[];
-    final liveCategories = await categories('liveCategories');
+    // Stored sessions written before hidden-live-group filtering exist unfiltered
+    // on disk; filter here so a stale cache can't resurrect the hidden groups.
+    final liveCategories = filterHiddenLiveCategories(
+      await categories('liveCategories'),
+    );
     final vodCategories = await categories('vodCategories');
     final seriesCategories = await categories('seriesCategories');
     // Counts only: the screens page their rows from SQLite, so decoding
