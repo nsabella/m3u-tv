@@ -667,6 +667,10 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
       search: search.isEmpty ? null : search,
       ids: favoritesTab ? _favoriteIds : null,
       sort: catalogSortForChannels(_sortOption),
+      // The Favorites tab reads in the server's favorite order (the viewer's
+      // curated order), not provider order; an explicit user sort still wins
+      // because the catalog only honors orderByIds under providerOrder.
+      orderByIds: favoritesTab ? _favoriteIds.toList(growable: false) : null,
       favoritesFirst: _favoritesFirst && !favoritesTab
           ? _favoriteIds
           : const <int>{},
