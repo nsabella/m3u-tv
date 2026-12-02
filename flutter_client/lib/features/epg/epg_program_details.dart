@@ -23,6 +23,8 @@ enum EpgGuideAction {
   watchLive,
 
   /// Start the catchup stream for a finished, still-retained programme.
+  /// A currently-airing programme also offers replay (from its start) via
+  /// the details sheet, but OK still tunes live.
   watchReplay,
 
   /// Open the channel's options (record, favorite, ...) for a programme
@@ -66,6 +68,15 @@ class EpgGuideSelection {
   bool get canReplay {
     final p = program;
     return p != null && EpgService.canReplay(catchupRetentionDays, p, now);
+  }
+
+  /// The programme is airing right now but is replayable from its start
+  /// (the timeshift archive covers the aired portion). The replay window is
+  /// clamped to now by the catchup launcher.
+  bool get canReplayInProgress {
+    final p = program;
+    return p != null &&
+        EpgService.canReplayInProgress(catchupRetentionDays, p, now);
   }
 
   bool get hasProgramInfo => program != null && !program!.isPlaceholder;
@@ -874,7 +885,11 @@ Future<void> showEpgProgramDetailsSheet(
       }
 
       final l10n = AppLocalizations.of(sheetContext);
-      final canReplay = selection.canReplay && onWatchReplay != null;
+      // A programme still airing offers Watch replay too: the catchup
+      // launcher clamps the window to the aired portion.
+      final canReplay =
+          (selection.canReplay || selection.canReplayInProgress) &&
+          onWatchReplay != null;
       // A filler block ahead of now still offers Watch live: there is no
       // programme to wait for.
       final isUpcoming = selection.isUpcoming && selection.hasProgramInfo;

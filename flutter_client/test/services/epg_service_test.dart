@@ -47,7 +47,7 @@ void main() {
       expect(service.catchupProgramsForChannel(ch), isEmpty);
     });
 
-    test('returns empty when no programs have ended yet', () {
+    test('includes the currently-airing program so it can replay', () {
       final service = serviceAt(fixedNow);
       final ch = channel(catchupDays: 7);
       service.loadPrograms([
@@ -55,6 +55,60 @@ void main() {
           ch.name,
           start: fixedNow.subtract(const Duration(hours: 1)),
           end: fixedNow.add(const Duration(hours: 1)),
+        ),
+      ]);
+
+      final results = service.catchupProgramsForChannel(ch);
+      expect(results, hasLength(1));
+      expect(results.single.end, fixedNow.add(const Duration(hours: 1)));
+    });
+
+    test('excludes a not-yet-started program', () {
+      final service = serviceAt(fixedNow);
+      final ch = channel(catchupDays: 7);
+      service.loadPrograms([
+        program(
+          ch.name,
+          start: fixedNow.add(const Duration(hours: 1)),
+          end: fixedNow.add(const Duration(hours: 2)),
+        ),
+      ]);
+
+      expect(service.catchupProgramsForChannel(ch), isEmpty);
+    });
+
+    test('orders the airing program before finished ones', () {
+      final service = serviceAt(fixedNow);
+      final ch = channel(catchupDays: 7);
+      service.loadPrograms([
+        program(
+          ch.name,
+          title: 'Airing',
+          start: fixedNow.subtract(const Duration(minutes: 30)),
+          end: fixedNow.add(const Duration(minutes: 30)),
+        ),
+        program(
+          ch.name,
+          title: 'Finished',
+          start: fixedNow.subtract(const Duration(hours: 2)),
+          end: fixedNow.subtract(const Duration(hours: 1)),
+        ),
+      ]);
+
+      expect(
+        service.catchupProgramsForChannel(ch).map((p) => p.title).toList(),
+        ['Airing', 'Finished'],
+      );
+    });
+
+    test('excludes an airing program started outside the retention window', () {
+      final service = serviceAt(fixedNow);
+      final ch = channel(catchupDays: 2);
+      service.loadPrograms([
+        program(
+          ch.name,
+          start: fixedNow.subtract(const Duration(days: 3)),
+          end: fixedNow.add(const Duration(days: 1)),
         ),
       ]);
 

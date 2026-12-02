@@ -78,6 +78,30 @@ class EpgService extends ChangeNotifier {
     DateTime now,
   ) {
     if (catchupRetentionDays <= 0 || !program.end.isBefore(now)) return false;
+    return _startsInRetentionWindow(catchupRetentionDays, program, now);
+  }
+
+  /// Whether [program] is airing right now with its start inside the catchup
+  /// retention window, so the timeshift archive already covers it from its
+  /// beginning. The caller clamps the replay window to "now" — only the
+  /// aired portion is requested.
+  static bool canReplayInProgress(
+    int catchupRetentionDays,
+    EpgProgram program,
+    DateTime now,
+  ) {
+    if (catchupRetentionDays <= 0) return false;
+    if (now.isBefore(program.start) || !now.isBefore(program.end)) {
+      return false;
+    }
+    return _startsInRetentionWindow(catchupRetentionDays, program, now);
+  }
+
+  static bool _startsInRetentionWindow(
+    int catchupRetentionDays,
+    EpgProgram program,
+    DateTime now,
+  ) {
     final earliest = DateTime(
       now.year,
       now.month,
@@ -499,16 +523,25 @@ class EpgService extends ChangeNotifier {
   }
 
   /// Returns [channel]'s replayable catchup programs, most-recent-first.
-  /// Empty if the channel doesn't support catchup or none currently qualify.
+  /// Includes the programme currently airing (replayable from its start);
+  /// the caller clamps the replay window to now. Empty if the channel
+  /// doesn't support catchup or none currently qualify.
   List<EpgProgram> catchupProgramsForChannel(Channel channel) {
     final retentionDays = effectiveCatchupRetentionDays(
       channel.catchupSupported,
       channel.catchupDays,
     );
     if (retentionDays <= 0) return const <EpgProgram>[];
-    final programs = programsForChannel(
-      channel,
-    ).where((p) => canReplay(retentionDays, p, now)).toList();
+    final programs =
+        programsForChannel(
+              channel,
+            )
+            .where(
+              (p) =>
+                  canReplay(retentionDays, p, now) ||
+                  canReplayInProgress(retentionDays, p, now),
+            )
+            .toList();
     return programs.reversed.toList();
   }
 

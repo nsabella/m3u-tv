@@ -1250,7 +1250,16 @@ class AppShellState extends ConsumerState<AppShell>
       _openChannel(channel);
       return;
     }
-    final duration = program.end.difference(program.start);
+    // Clamp to the aired portion: a programme still airing is replayable
+    // from its start, but the timeshift window must not reach past now.
+    // A show that just started gets a one-minute window (live edge).
+    final now = DateTime.now();
+    final clampedDuration = (program.end.isBefore(now) ? program.end : now)
+        .difference(program.start);
+    final duration = clampedDuration < const Duration(minutes: 1)
+        ? const Duration(minutes: 1)
+        : clampedDuration;
+    final replayEnd = program.start.add(duration);
     final streamUrl = _appState.xtreamService.getCatchupStreamUrl(
       channel.id,
       program.start,
@@ -1271,7 +1280,7 @@ class AppShellState extends ConsumerState<AppShell>
             'catchup': true,
             'program_title': program.displayTitle,
             'program_start': program.start.toIso8601String(),
-            'program_end': program.end.toIso8601String(),
+            'program_end': replayEnd.toIso8601String(),
           },
         ),
       ),
