@@ -55,7 +55,7 @@ class CatchupTimeline {
     required this.programStart,
     required this.programEnd,
     DateTime? streamStart,
-  }) : streamStart = streamStart ?? _floorToMinute(programStart);
+  }) : streamStart = streamStart ?? floorToMinute(programStart);
 
   /// Reads the programme window the catchup launcher stores on the player
   /// args. Null when it is missing or empty.
@@ -148,7 +148,7 @@ class CatchupTimeline {
     // target's minute and plays from up to a minute early. A forward skip
     // that would floor back onto the current position moves on a minute
     // instead.
-    var start = _floorToMinute(programStart.add(to));
+    var start = floorToMinute(programStart.add(to));
     if (to > from && !start.isAfter(programStart.add(from))) {
       start = start.add(const Duration(minutes: 1));
     }
@@ -165,7 +165,35 @@ class CatchupTimeline {
     return position > duration ? duration : position;
   }
 
-  static DateTime _floorToMinute(DateTime time) {
+  /// How far past the current archive end an auto-extension aims, and the
+  /// smallest growth worth reopening the stream for. The provider clips the
+  /// window to what has actually aired, so the lookahead only buys time
+  /// between reopens, not extra content.
+  static const extensionLookahead = Duration(minutes: 2);
+  static const extensionMinGrowth = Duration(seconds: 30);
+
+  /// The programme end to request when the archive extends past its current
+  /// end ([programEnd]), or null when there is nothing to extend to: the
+  /// archive already covers the whole show, or the growth is below
+  /// [extensionMinGrowth]. While [airingEnd] is still ahead the target is
+  /// [now] plus [extensionLookahead]; once the show has finished airing the
+  /// target is the show's end itself, so a viewer who paused through the
+  /// final airtime still gets the missing footage on the next reopen.
+  DateTime? extensionEnd({
+    required DateTime now,
+    required DateTime airingEnd,
+  }) {
+    final target = now.isBefore(airingEnd)
+        ? (now.add(extensionLookahead).isBefore(airingEnd)
+              ? now.add(extensionLookahead)
+              : airingEnd)
+        : (programEnd.isBefore(airingEnd) ? airingEnd : null);
+    if (target == null) return null;
+    if (!target.isAfter(programEnd.add(extensionMinGrowth))) return null;
+    return target;
+  }
+
+  static DateTime floorToMinute(DateTime time) {
     final ms = time.millisecondsSinceEpoch;
     return DateTime.fromMillisecondsSinceEpoch(
       ms - ms % Duration.millisecondsPerMinute,

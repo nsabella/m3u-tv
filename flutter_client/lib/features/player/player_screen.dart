@@ -1336,22 +1336,27 @@ class _PlayerScreenState extends State<PlayerScreen>
       } else if (state.status == PlaybackStatus.completed &&
           // The old stream ending is the reopen itself, not the programme.
           !_catchupReopenPending) {
-        _isPlaying = false;
-        _stopPositionTimer();
-        if (_scrobbleActive) {
-          _scrobbleActive = false;
-          _scrobble('stop');
-        }
-        if (_isLive) {
-          // A live stream ended unexpectedly (channel evicted by a DVR
-          // recording, provider drop, server-side stop). Hold the player
-          // immediately so SOMETHING is shown, then ask the shell for the
-          // reason (it fetches persisted notifications) and swap the generic
-          // "Stream ended" for the real message (e.g. the DVR eviction text).
-          _holdBeforeGoBack();
-          unawaited(_loadLiveEndReason());
+        if (_autoExtendCatchup()) {
+          // A show still airing outgrew its archive: the reopened stream
+          // reports fresh state, so don't tear the player down here.
         } else {
-          _goBack();
+          _isPlaying = false;
+          _stopPositionTimer();
+          if (_scrobbleActive) {
+            _scrobbleActive = false;
+            _scrobble('stop');
+          }
+          if (_isLive) {
+            // A live stream ended unexpectedly (channel evicted by a DVR
+            // recording, provider drop, server-side stop). Hold the player
+            // immediately so SOMETHING is shown, then ask the shell for the
+            // reason (it fetches persisted notifications) and swap the generic
+            // "Stream ended" for the real message (e.g. the DVR eviction text).
+            _holdBeforeGoBack();
+            unawaited(_loadLiveEndReason());
+          } else {
+            _goBack();
+          }
         }
       }
     });
@@ -2056,6 +2061,48 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// Reopens the catchup stream with a longer archive window when the
+  /// programme is still airing and the show hasn't finished (the launcher
+  /// marks that in metadata). Reopens at the minute of the current position
+  /// and keeps playing; returns false when there's nothing to extend to, so
+  /// the caller falls through to the normal end-of-stream handling.
+  bool _autoExtendCatchup() {
+    final catchup = _catchup;
+    final metadata = widget.args.metadata;
+    if (catchup == null || metadata['airing'] != true) return false;
+    final airingEnd = DateTime.tryParse(
+      '${metadata['program_end_real'] ?? ''}',
+    );
+    if (airingEnd == null) return false;
+    final target = catchup.extensionEnd(
+      now: DateTime.now(),
+      airingEnd: airingEnd,
+    );
+    if (target == null) return false;
+    final from = catchup.positionOf(_catchupStreamPosition);
+    final windowStart = CatchupTimeline.floorToMinute(
+      catchup.programStart.add(from),
+    );
+    if (!windowStart.isBefore(target)) return false;
+    final url = widget.xtreamService?.catchupStreamUrlAt(
+      widget.args.streamUrl,
+      windowStart,
+      target.difference(windowStart),
+    );
+    if (url == null) return false;
+    unawaited(
+      _reopenCatchup(
+        CatchupTimeline(
+          programStart: catchup.programStart,
+          programEnd: target,
+          streamStart: windowStart,
+        ),
+        url,
+      ),
+    );
+    return true;
+  }
+
   /// Opens the programme's stream at [url] in place of the current one.
   /// `open()` ends the current stream session first, so the proxy drops the
   /// old stream straight away. A seek made while this loads is held until
@@ -2065,6 +2112,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final generation = ++_catchupReopenGeneration;
     setState(() {
       _catchup = timeline;
+      _duration = timeline.duration;
       _catchupReopenPending = true;
       _catchupStreamPosition = Duration.zero;
       _reopenPlatformView =

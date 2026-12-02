@@ -224,4 +224,64 @@ void main() {
       );
     });
   });
+
+  group('extensionEnd', () {
+    final airingEnd = programEnd.add(const Duration(hours: 1));
+
+    test('aims lookahead past now while the show airs', () {
+      final now = programEnd.add(const Duration(minutes: 10));
+      expect(
+        timeline().extensionEnd(now: now, airingEnd: airingEnd),
+        now.add(CatchupTimeline.extensionLookahead),
+      );
+    });
+
+    test('clamps to the show end when lookahead would run past it', () {
+      final now = airingEnd.subtract(const Duration(minutes: 1));
+      expect(
+        timeline().extensionEnd(now: now, airingEnd: airingEnd),
+        airingEnd,
+      );
+    });
+
+    test(
+      'fills to the show end for a viewer who paused through the final airtime',
+      () {
+        final archived = CatchupTimeline(
+          programStart: programStart,
+          programEnd: programEnd,
+        );
+        expect(
+          archived.extensionEnd(
+            now: airingEnd.add(const Duration(hours: 2)),
+            airingEnd: airingEnd,
+          ),
+          airingEnd,
+        );
+      },
+    );
+
+    test('is null once the archive covers the finished show', () {
+      final archived = CatchupTimeline(
+        programStart: programStart,
+        programEnd: airingEnd,
+      );
+      expect(
+        archived.extensionEnd(
+          now: airingEnd.add(const Duration(hours: 2)),
+          airingEnd: airingEnd,
+        ),
+        isNull,
+      );
+    });
+
+    test('is null when the growth is below the minimum', () {
+      // now + lookahead must land within extensionMinGrowth of programEnd
+      // for the growth guard to reject the reopen.
+      final now = programEnd
+          .add(CatchupTimeline.extensionMinGrowth)
+          .subtract(CatchupTimeline.extensionLookahead);
+      expect(timeline().extensionEnd(now: now, airingEnd: airingEnd), isNull);
+    });
+  });
 }

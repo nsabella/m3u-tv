@@ -1281,6 +1281,12 @@ class AppShellState extends ConsumerState<AppShell>
             'program_title': program.displayTitle,
             'program_start': program.start.toIso8601String(),
             'program_end': replayEnd.toIso8601String(),
+            // The show is still airing: the player auto-extends the archive
+            // window as it grows, until the real end.
+            if (program.end.isAfter(now)) ...{
+              'airing': true,
+              'program_end_real': program.end.toIso8601String(),
+            },
           },
         ),
       ),
