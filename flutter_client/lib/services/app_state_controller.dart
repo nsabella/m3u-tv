@@ -2371,17 +2371,16 @@ class AppStateController extends ChangeNotifier {
       ]);
       if (_sourceOperationGeneration.isStale(sourceGeneration)) return false;
 
-      final rawLiveCategories = results[0] as List<Category>;
       final vodCategories = results[1] as List<Category>;
       final seriesCategories = results[2] as List<Category>;
-      // Hidden live groups are dropped before anything downstream sees them:
-      // the persisted catalog (category tabs, All Channels, search, EPG) and
-      // this commit's cache write both derive from these two lists.
-      final liveCategories = filterHiddenLiveCategories(rawLiveCategories);
-      final channels = filterHiddenLiveChannels(
-        rawLiveCategories,
-        results[3] as List<Channel>,
+      // Hidden live groups vanish from the category tabs (this commit's cache
+      // write persists the filtered list), but their channels stay in the
+      // catalog: they surface under All Channels in provider order and are
+      // favoritable.
+      final liveCategories = filterHiddenLiveCategories(
+        results[0] as List<Category>,
       );
+      final channels = results[3] as List<Channel>;
       final vodItems = results[4] as List<VodItem>;
       final seriesList = results[5] as List<Series>;
       final viewers = results[6] as List<Viewer>;
