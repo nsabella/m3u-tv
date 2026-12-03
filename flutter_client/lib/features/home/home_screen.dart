@@ -937,11 +937,7 @@ class _LiveRowState extends ConsumerState<_LiveRow> {
       final sort = catalogSortForChannels(order.sort);
       final categoryId = widget.custom?.categoryId;
       var query = categoryId == null
-          ? LiveChannelQuery(
-              ids: favorites,
-              sort: sort,
-              orderByIds: favorites.toList(growable: false),
-            )
+          ? LiveChannelQuery(ids: favorites, sort: sort)
           : LiveChannelQuery(categoryId: categoryId, sort: sort);
       var channels = const <Channel>[];
       var showsFavorites = false;

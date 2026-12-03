@@ -61,11 +61,7 @@ class FavoritesService extends ChangeNotifier {
   }) async {
     final ids = await _readIds(key);
     ids.add(streamId);
-    // Order is preserved, not sorted: the server's favorite list is
-    // authoritative for the Favorites tab's order (favorited_at asc), so a
-    // replaced list must survive as-is and a locally added channel appends
-    // at the end.
-    if (!await _writeIf(key, ids.toList(), shouldCommit)) {
+    if (!await _writeIf(key, ids.toList()..sort(), shouldCommit)) {
       return false;
     }
     if (!shouldCommit()) return false;
@@ -89,7 +85,7 @@ class FavoritesService extends ChangeNotifier {
   }) async {
     final ids = await _readIds(key);
     ids.remove(streamId);
-    if (!await _writeIf(key, ids.toList(), shouldCommit)) {
+    if (!await _writeIf(key, ids.toList()..sort(), shouldCommit)) {
       return true;
     }
     if (!shouldCommit()) return true;
@@ -123,7 +119,7 @@ class FavoritesService extends ChangeNotifier {
       final ids = await _readIds(key);
       final changed = favorited ? ids.add(streamId) : ids.remove(streamId);
       if (!changed) return;
-      if (!await _writeIf(key, ids.toList(), canCommit)) {
+      if (!await _writeIf(key, ids.toList()..sort(), canCommit)) {
         return;
       }
       if (!canCommit()) return;
@@ -154,7 +150,7 @@ class FavoritesService extends ChangeNotifier {
     final canCommit = _combineOwnership(capturedOwnership, shouldCommit);
     final key = playlistScopedKey(_favoritesKey, scope);
     return _mutationQueue.run(() async {
-      final value = streamIds.toSet().toList();
+      final value = streamIds.toSet().toList()..sort();
       if (!await _writeIf(key, value, canCommit)) return false;
       if (!canCommit()) return false;
       notifyListeners();

@@ -76,7 +76,6 @@ class CatalogRepository implements EpgProgrammeStore {
     Set<int>? ids,
     CatalogSort sort = CatalogSort.providerOrder,
     Set<int> favoritesFirst = const {},
-    List<int>? orderByIds,
     required int offset,
     required int limit,
   }) => pageItems<T>(
@@ -87,7 +86,6 @@ class CatalogRepository implements EpgProgrammeStore {
     ids: ids,
     sort: sort,
     favoritesFirst: favoritesFirst,
-    orderByIds: orderByIds,
     offset: offset,
     limit: limit,
   );
@@ -375,12 +373,6 @@ class CatalogRepository implements EpgProgrammeStore {
   /// the rows whose id is in [ids], ordered per [sort] (see [_orderingFor]).
   /// Rows whose id is in [favoritesFirst] are ordered ahead of the rest, each
   /// group still in [sort] order.
-  ///
-  /// [orderByIds] overrides the sort entirely (it wins over both [sort] and
-  /// [favoritesFirst]): rows are ordered by their position in the list, and
-  /// rows absent from it sink below every listed id. The Favorites tab passes
-  /// the viewer's ordered favorite ids here so it reads in the order the
-  /// server's favorite list holds.
   Future<List<T>> pageItems<T>({
     required String sourceKey,
     required String kind,
@@ -389,7 +381,6 @@ class CatalogRepository implements EpgProgrammeStore {
     Set<int>? ids,
     CatalogSort sort = CatalogSort.providerOrder,
     Set<int> favoritesFirst = const {},
-    List<int>? orderByIds,
     required int offset,
     required int limit,
   }) async {
@@ -397,12 +388,7 @@ class CatalogRepository implements EpgProgrammeStore {
       ..where(
         (t) => _itemFilter(t, sourceKey, kind, categoryId, search, ids),
       )
-      ..orderBy([
-        if (orderByIds != null)
-          (t) => _orderByIdsTerm(t, orderByIds)
-        else
-          ..._orderingWithFavorites(sort, favoritesFirst),
-      ])
+      ..orderBy(_orderingWithFavorites(sort, favoritesFirst))
       ..limit(limit, offset: offset);
     final rows = await query.get();
     return rows
@@ -420,7 +406,6 @@ class CatalogRepository implements EpgProgrammeStore {
     Set<int>? ids,
     CatalogSort sort = CatalogSort.providerOrder,
     Set<int> favoritesFirst = const {},
-    List<int>? orderByIds,
   }) async {
     final table = _db.catalogItems;
     final query = _db.selectOnly(table)
@@ -429,31 +414,11 @@ class CatalogRepository implements EpgProgrammeStore {
         _itemFilter(table, shownSource, kind, categoryId, search, ids),
       )
       ..orderBy([
-        if (orderByIds != null)
-          _orderByIdsTerm(table, orderByIds)
-        else
-          for (final term in _orderingWithFavorites(sort, favoritesFirst))
-            term(table),
+        for (final term in _orderingWithFavorites(sort, favoritesFirst))
+          term(table),
       ]);
     final rows = await query.get();
     return [for (final row in rows) row.read(table.streamId)!];
-  }
-
-  /// Orders rows by their position in [orderByIds]: a CASE listing every id
-  /// (ints, so literal interpolation is safe) with absent ids ranked after
-  /// every listed one via the fallthrough ELSE.
-  OrderingTerm _orderByIdsTerm($CatalogItemsTable t, List<int> orderByIds) {
-    final clauses = [
-      for (var i = 0; i < orderByIds.length; i++)
-        'WHEN ${orderByIds[i]} THEN $i',
-    ].join(' ');
-    return OrderingTerm(
-      // Unqualified column: these queries select a single table with no
-      // alias, in both the select() and selectOnly() forms.
-      expression: CustomExpression<int>(
-        'CASE stream_id $clauses ELSE ${orderByIds.length} END',
-      ),
-    );
   }
 
   List<OrderingTerm Function($CatalogItemsTable)> _orderingWithFavorites(

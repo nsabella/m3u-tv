@@ -16,7 +16,6 @@ class LiveChannelQuery {
     this.ids,
     this.sort = CatalogSort.providerOrder,
     this.favoritesFirst = const {},
-    this.orderByIds,
   });
 
   final String? categoryId;
@@ -26,11 +25,6 @@ class LiveChannelQuery {
   final Set<int>? ids;
   final CatalogSort sort;
   final Set<int> favoritesFirst;
-
-  /// Overrides the row order with [orderByIds]' positions (the Favorites tab
-  /// passes the viewer's ordered favorite ids); rows absent from the list
-  /// sink below it. See CatalogRepository.pageItems.
-  final List<int>? orderByIds;
 
   Future<List<Channel>> page(
     CatalogRepository repo,
@@ -43,7 +37,6 @@ class LiveChannelQuery {
     ids: ids,
     sort: sort,
     favoritesFirst: favoritesFirst,
-    orderByIds: orderByIds,
     offset: offset,
     limit: limit,
   );
@@ -56,7 +49,6 @@ class LiveChannelQuery {
     ids: ids,
     sort: sort,
     favoritesFirst: favoritesFirst,
-    orderByIds: orderByIds,
   );
 
   Future<int> count(CatalogRepository repo) => repo.countActiveItems(

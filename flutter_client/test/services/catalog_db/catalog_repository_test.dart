@@ -480,40 +480,6 @@ void main() {
       );
     });
 
-    test('orderByIds orders rows by list position, absent ids last', () async {
-      await repo.replaceItems(
-        sourceKey: CatalogRepository.defaultSource,
-        kind: kCatalogKindLive,
-        items: [
-          _channel(1, 'One'),
-          _channel(2, 'Two'),
-          _channel(3, 'Three'),
-          _channel(4, 'Four'),
-        ],
-      );
-      final rows = await repo.pageActiveItems<Channel>(
-        kind: kCatalogKindLive,
-        orderByIds: [3, 1, 4],
-        offset: 0,
-        limit: 5000,
-      );
-      // Three/One/Four in list order; Two isn't listed and sinks last.
-      expect(rows.map((c) => c.id), [3, 1, 4, 2]);
-      // Same order via the id-only read.
-      expect(
-        await repo.activeIdsInOrder(
-          kind: kCatalogKindLive,
-          orderByIds: [3, 1, 4],
-        ),
-        [3, 1, 4, 2],
-      );
-      // Without orderByIds, provider order is unchanged.
-      expect(
-        await repo.activeIdsInOrder(kind: kCatalogKindLive),
-        [1, 2, 3, 4],
-      );
-    });
-
     test(
       'maxActiveCatchupDays reads the deepest retention in a slice',
       () async {
