@@ -28,7 +28,7 @@ typedef Clock = DateTime Function();
 class EpgService extends ChangeNotifier {
   EpgService({
     Clock? clock,
-    this.cacheTtl = const Duration(minutes: 30),
+    this.cacheTtl = const Duration(hours: 6),
     EpgProgrammeStore? store,
     this.residentCapacity = 300,
     this.hotSize = 3,

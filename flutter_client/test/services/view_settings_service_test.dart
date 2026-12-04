@@ -16,7 +16,7 @@ void main() {
     });
 
     test('default values when no persisted settings exist', () async {
-      expect(await service.liveTvLayout(), LiveTvLayout.list);
+      expect(await service.liveTvLayout(), LiveTvLayout.timeline);
       expect(await service.epgStartView(), EpgStartView.currentTime);
       expect(await service.rememberMediaSort(), isTrue);
       expect(await service.homeScreenStyle(), HomeScreenStyle.rich);
@@ -78,7 +78,7 @@ void main() {
     });
 
     test('persists and restores EPG preview playback and delay', () async {
-      expect(await service.epgPreviewPlayback(), EpgPreviewPlayback.off);
+      expect(await service.epgPreviewPlayback(), EpgPreviewPlayback.clickToPreview);
       expect(await service.epgPreviewDelay(), const Duration(seconds: 5));
       for (final mode in EpgPreviewPlayback.values) {
         await service.setEpgPreviewPlayback(mode);
@@ -213,7 +213,7 @@ void main() {
       'ignores unknown persisted layout and falls back to default',
       () async {
         memory[ViewSettingsService.liveTvLayoutKey] = 'unknown_layout';
-        expect(await service.liveTvLayout(), LiveTvLayout.list);
+        expect(await service.liveTvLayout(), LiveTvLayout.timeline);
       },
     );
 

@@ -62,7 +62,7 @@ class CacheService {
     Map<String, Object?>? memory,
     PersistentJsonStore? store,
     CatalogRepository? catalogRepository,
-    this.refreshInterval = const Duration(hours: 1),
+    this.refreshInterval = const Duration(hours: 6),
   }) : _memory = memory ?? <String, Object?>{},
        _store = store,
        _repo = catalogRepository ?? CatalogRepository(CatalogDatabase.memory());

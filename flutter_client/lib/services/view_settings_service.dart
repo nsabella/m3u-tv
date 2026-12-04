@@ -61,7 +61,7 @@ enum LiveTvLayout {
   static LiveTvLayout fromValue(String? value) =>
       LiveTvLayout.values.firstWhere(
         (layout) => layout.value == value,
-        orElse: () => LiveTvLayout.list,
+        orElse: () => LiveTvLayout.timeline,
       );
 }
 
@@ -115,7 +115,7 @@ enum EpgPreviewPlayback {
   static EpgPreviewPlayback fromValue(String? value) =>
       EpgPreviewPlayback.values.firstWhere(
         (mode) => mode.value == value,
-        orElse: () => EpgPreviewPlayback.off,
+        orElse: () => EpgPreviewPlayback.clickToPreview,
       );
 }
 
@@ -153,7 +153,7 @@ enum ChannelColumnLayout {
   static ChannelColumnLayout fromValue(String? value) =>
       ChannelColumnLayout.values.firstWhere(
         (layout) => layout.value == value,
-        orElse: () => ChannelColumnLayout.logoOnly,
+        orElse: () => ChannelColumnLayout.logoAndTitle,
       );
 }
 
