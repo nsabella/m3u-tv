@@ -43,7 +43,7 @@ class DvrWindow {
 
   /// How far behind the end of the recording "watch live" starts, and how
   /// close to it a seek may land: the newest segments may not be listed yet.
-  static const Duration liveMargin = Duration(seconds: 13);
+  static const Duration liveMargin = Duration(seconds: 20);
 
   final Duration recorded;
   final DateTime measuredAt;
