@@ -7,7 +7,7 @@ publish_to: 'none'
 # updater's comparison and publish-fork-release.sh both understand it).
 # Bump N (or the base after an upstream merge) and the +build together
 # before each release.
-version: 1.4.0-nsab.1+35
+version: 1.4.0-nsab.2+36
 
 environment:
   sdk: ^3.12.0
