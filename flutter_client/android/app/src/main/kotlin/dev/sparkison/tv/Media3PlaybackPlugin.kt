@@ -1034,6 +1034,10 @@ class Media3PlaybackPlugin(
         // For VOD/series, use the container extension from metadata to avoid format sniffing.
         val mimeType: String? = when {
             isLive -> MimeTypes.APPLICATION_M3U8
+            // FORK: catchup (timeshift) URLs end in .ts but the editor redirects to the
+            // proxy's HLS playlist; without this hint ExoPlayer infers progressive
+            // MPEG-TS from the URI and TS-extracts the playlist text -> "Source error".
+            // Upstream still lacks this branch - re-verify on merges.
             metadata?.get("catchup") == true -> MimeTypes.APPLICATION_M3U8
             containerExtension != null -> mimeTypeFromExtension(containerExtension)
             else -> null

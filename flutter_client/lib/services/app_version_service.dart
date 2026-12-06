@@ -61,7 +61,8 @@ class AppVersionService {
 
   static const _pubspecUrl =
       'https://raw.githubusercontent.com/m3ue/m3u-tv/master/flutter_client/pubspec.yaml';
-  // Fork builds carry a `-nsab.N` pre-release suffix on their version
+  // FORK (re-verify on merges): fork builds carry a `-nsab.N` pre-release
+  // suffix on their version
   // (see _splitForkVersion), so the capture keeps letters and hyphens;
   // the `+build` segment stays excluded from the version string.
   static final _versionPattern = RegExp(
@@ -158,7 +159,8 @@ class AppVersionService {
   /// Compares version strings. Returns true if [remote] is greater than
   /// [local].
   ///
-  /// Fork builds carry a `-nsab.N` pre-release suffix (`1.4.1-nsab.2`):
+  /// FORK (re-verify on merges): fork builds carry a `-nsab.N` pre-release
+  /// suffix (`1.4.1-nsab.2`):
   /// the numeric base is compared first, then the fork number, so a base
   /// bump (1.4.1 → 1.4.2) wins over any same-base fork number, and an
   /// upstream release of the same base (plain `1.4.1`, fork number 0) is

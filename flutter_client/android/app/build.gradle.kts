@@ -90,7 +90,8 @@ android {
 
     defaultConfig {
         applicationId = "dev.sparkison.tv"
-        // Overridden ahead of flutter.minSdkVersion (24): 25 = Fire OS 6
+        // FORK (re-verify on merges): overridden ahead of
+        // flutter.minSdkVersion (24): 25 = Fire OS 6
         // devices (Android 7.1), which previously failed with "error parsing
         // package". Matches the :libmpv module's own floor (see
         // android/libmpv/build.gradle.kts).

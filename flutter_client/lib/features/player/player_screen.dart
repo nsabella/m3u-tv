@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, mapEquals;
 import 'package:flutter/services.dart';
+import 'package:m3u_tv/features/player/catchup_auto_extend.dart';
 import 'package:m3u_tv/features/player/catchup_timeline.dart';
 import 'package:m3u_tv/features/player/epg_overlay.dart';
 import 'package:m3u_tv/features/player/episode_picker.dart';
@@ -2302,45 +2303,23 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   /// Reopens the catchup stream with a longer archive window when the
-  /// programme is still airing and the show hasn't finished (the launcher
-  /// marks that in metadata). Reopens at the minute of the current position
-  /// and keeps playing; returns false when there's nothing to extend to, so
-  /// the caller falls through to the normal end-of-stream handling.
+  /// programme is still airing (logic + test coverage live in
+  /// catchup_auto_extend.dart — FORK); returns false when there's nothing
+  /// to extend to, so the caller falls through to the normal end-of-stream
+  /// handling.
   bool _autoExtendCatchup() {
-    final catchup = _catchup;
-    final metadata = widget.args.metadata;
-    if (catchup == null || metadata['airing'] != true) return false;
-    final airingEnd = DateTime.tryParse(
-      '${metadata['program_end_real'] ?? ''}',
-    );
-    if (airingEnd == null) return false;
-    final target = catchup.extensionEnd(
+    return autoExtendCatchup(
+      catchup: _catchup,
+      metadata: widget.args.metadata,
+      currentStreamPosition: _catchupStreamPosition,
       now: DateTime.now(),
-      airingEnd: airingEnd,
-    );
-    if (target == null) return false;
-    final from = catchup.positionOf(_catchupStreamPosition);
-    final windowStart = CatchupTimeline.floorToMinute(
-      catchup.programStart.add(from),
-    );
-    if (!windowStart.isBefore(target)) return false;
-    final url = widget.xtreamService?.catchupStreamUrlAt(
-      widget.args.streamUrl,
-      windowStart,
-      target.difference(windowStart),
-    );
-    if (url == null) return false;
-    unawaited(
-      _reopenCatchup(
-        CatchupTimeline(
-          programStart: catchup.programStart,
-          programEnd: target,
-          streamStart: windowStart,
-        ),
-        url,
+      resolveUrl: (start, length) => widget.xtreamService?.catchupStreamUrlAt(
+        widget.args.streamUrl,
+        start,
+        length,
       ),
+      reopen: _reopenCatchup,
     );
-    return true;
   }
 
   /// Opens the programme's stream at [url] in place of the current one.

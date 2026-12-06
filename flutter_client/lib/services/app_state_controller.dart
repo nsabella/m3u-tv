@@ -2373,10 +2373,10 @@ class AppStateController extends ChangeNotifier {
 
       final vodCategories = results[1] as List<Category>;
       final seriesCategories = results[2] as List<Category>;
-      // Hidden live groups vanish from the category tabs (this commit's cache
+      // FORK: hidden live groups vanish from the category tabs (this cache
       // write persists the filtered list), but their channels stay in the
       // catalog: they surface under All Channels in provider order and are
-      // favoritable.
+      // favoritable. Re-verify this hook on merges.
       final liveCategories = filterHiddenLiveCategories(
         results[0] as List<Category>,
       );
@@ -2645,8 +2645,9 @@ class AppStateController extends ChangeNotifier {
           sourceKey: sourceKey,
         ))?.data ??
         <Category>[];
-    // Stored sessions written before hidden-live-group filtering exist unfiltered
-    // on disk; filter here so a stale cache can't resurrect the hidden groups.
+    // FORK: stored sessions written before hidden-live-group filtering exist
+    // unfiltered on disk; filter here so a stale cache can't resurrect the
+    // hidden groups. Re-verify this hook on merges.
     final liveCategories = filterHiddenLiveCategories(
       await categories('liveCategories'),
     );
