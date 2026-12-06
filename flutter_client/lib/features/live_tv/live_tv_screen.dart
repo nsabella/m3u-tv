@@ -4,6 +4,7 @@ import 'package:dpad/dpad.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m3u_tv/app/back_hold_gesture.dart';
 import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/epg/epg_recording_index.dart';
 import 'package:m3u_tv/features/epg/timeline_epg_view.dart';
@@ -84,6 +85,7 @@ class LiveTvScreen extends ConsumerStatefulWidget {
     this.onSearchShows,
     this.onShowSelect,
     this.onPreviewHandoff,
+    this.onHoldBackPreviewReady,
   });
 
   final FavoritesService favoritesService;
@@ -168,6 +170,11 @@ class LiveTvScreen extends ConsumerStatefulWidget {
   /// its player, so playback carries on instead of restarting. Wired by
   /// AppShell; when null, [onChannelSelect] opens a new player instead.
   final EpgPreviewHandoff? onPreviewHandoff;
+
+  /// TV-only: called once with the hold-Back-to-full-screen hooks (see
+  /// [EpgHoldBackHandler]). Wired by AppShell; when null the guide's
+  /// preview cannot be expanded by holding BACK.
+  final ValueChanged<EpgHoldBackHandler>? onHoldBackPreviewReady;
 
   @override
   ConsumerState<LiveTvScreen> createState() => _LiveTvScreenState();
@@ -259,6 +266,10 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
     _favoritesFirst = _initialFavoritesFirst();
     unawaited(_initCategory());
     widget.onBackHandlerReady?.call(_handleBackFromEpg);
+    widget.onHoldBackPreviewReady?.call((
+      canInterceptHoldBack: _canInterceptHoldBack,
+      expandPreview: _expandPreviewFromHoldBack,
+    ));
     _showSearchController.addListener(_onShowSearchChanged);
     WidgetsBinding.instance.addObserver(this);
     _window.addListener(_onWindowChanged);
@@ -344,8 +355,11 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
         final applyProxyPlayback = ref.read(applyProxyPlaybackProvider);
         final settings = widget.viewSettingsService;
         // The full-screen player's own orchestrator and source, since a
-        // preview going full screen is handed over as-is.
-        _previewPlayer = EpgPreviewPlayerController(
+        // preview going full screen is handed over as-is. The factory
+        // provider is a test seam; null in production.
+        _previewPlayer =
+            ref.read(previewPlayerControllerFactoryProvider)?.call() ??
+            EpgPreviewPlayerController(
           buildPlayer: () => buildPlaybackOrchestrator(
             streamSessionGateway: ref.read(streamSessionGatewayProvider),
             playerId: 'epg-preview-${_previewPlayerSeq++}',
@@ -488,6 +502,36 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
     if (_viewMode != _ViewMode.epgGrid) return false;
     if (!_gridFocusNode.hasFocus) return false;
     return _timelineEpgViewKey.currentState?.handleBack() ?? false;
+  }
+
+  /// Hold-Back gate for the shell: only while the guide is the visible
+  /// view, actually focused (open dialogs/menus steal focus and disable
+  /// this), the tab is visible, and the preview has a healthy playing
+  /// channel.
+  bool _canInterceptHoldBack() {
+    final player = _previewPlayer;
+    return _viewMode == _ViewMode.epgGrid &&
+        _isTabVisible &&
+        _gridFocusNode.hasFocus &&
+        player != null &&
+        player.channel != null &&
+        !player.hasError;
+  }
+
+  /// The shell's hold fired: open the preview's channel full screen on its
+  /// own player. Returns false (and does nothing) when the channel vanished
+  /// mid-hold or another player opened meanwhile - a hold that ended in a
+  /// delayed Back would be surprising, so the press just does nothing.
+  bool _expandPreviewFromHoldBack() {
+    final channel = _previewPlayer?.channel;
+    if (channel == null) return false;
+    // A player opened from elsewhere while the key was down: handing the
+    // preview's player to a second full-screen player is exactly what
+    // _openPreviewHandoff forbids (see its _playerOrchestrator != null
+    // branch).
+    if (ref.read(playerOverlayActiveProvider)) return false;
+    unawaited(_watchLiveFromGuide(channel));
+    return true;
   }
 
   @override

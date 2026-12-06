@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m3u_tv/app/back_hold_gesture.dart';
 import 'package:m3u_tv/app/epg_sweep_indicator.dart';
 import 'package:m3u_tv/app/floating_player_host.dart';
 import 'package:m3u_tv/app/navigation_sidebar.dart';
@@ -285,6 +286,7 @@ class AppShellState extends ConsumerState<AppShell>
     super.initState();
     _floatingSlot = ref.read(floatingPlayerSlotProvider);
     WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addEarlyKeyEventHandler(_backHoldGesture.handleKey);
     _memoryWatchdog.start();
     _appState = widget.appState ?? AppStateController();
     _ownsAppState = widget.appState == null;
@@ -637,6 +639,10 @@ class AppShellState extends ConsumerState<AppShell>
   void dispose() {
     unawaited(_systemUiPolicy.applyBrowsing());
     _backExitTimer?.cancel();
+    _backHoldGesture.dispose();
+    FocusManager.instance.removeEarlyKeyEventHandler(
+      _backHoldGesture.handleKey,
+    );
     _tvNotificationSub?.cancel().ignore();
     _epgSweepProgressSub?.cancel().ignore();
     _epgSweepIndicator.dispose();
@@ -852,6 +858,19 @@ class AppShellState extends ConsumerState<AppShell>
 
   void _registerContentBackHandler(String routeName, bool Function() handler) {
     _contentBackHandlerByRoute[routeName] = handler;
+  }
+
+  // The shell's hold-Back-to-expand-preview gesture (Live TV only; see
+  // EpgHoldBackHandler in back_hold_gesture.dart). Same route-keyed,
+  // register-once pattern as _contentBackHandlerByRoute above, for the same
+  // StatefulNavigationShell branch-retention reason.
+  final Map<String, EpgHoldBackHandler> _holdBackPreviewHandlerByRoute = {};
+
+  void _registerHoldBackPreviewHandler(
+    String routeName,
+    EpgHoldBackHandler handler,
+  ) {
+    _holdBackPreviewHandlerByRoute[routeName] = handler;
   }
 
   void _deactivateSidebar() {
@@ -1463,12 +1482,61 @@ class AppShellState extends ConsumerState<AppShell>
 
   bool _handleShortcutBack() {
     if (_isBackEcho(_BackSource.shortcut)) return true;
+    return _runBackShortcut();
+  }
+
+  /// The body of a Back delivered as a key event, minus the echo guard:
+  /// player-dialog dismiss, the back chain, then Android's explicit root
+  /// exit. Also called by the hold-Back key-up path, which seeds the echo
+  /// guard itself (see _backHoldGesture).
+  bool _runBackShortcut() {
     if (_playerModalDialogVisible) {
       Navigator.of(context, rootNavigator: true).maybePop();
       return true;
     }
     if (_handleBackPress()) return true;
     return _usesExplicitBackExit && _handleRootBack();
+  }
+
+  /// Hold-Back on the EPG guide's preview opens it full screen (TiviMate
+  /// gesture; fork-only). An early key handler, not a HardwareKeyboard
+  /// handler: all HardwareKeyboard handlers run regardless of their return
+  /// value and the event would still reach Shortcuts/_BackIntent (see
+  /// desktop_fullscreen_service.handleKeyEvent). The machine lives in
+  /// back_hold_gesture.dart; these are only its app-side hooks.
+  late final _backHoldGesture = BackHoldGesture(
+    canStart: _canStartBackHold,
+    onHoldFired: _fireBackHold,
+    runDeferredBack: _runDeferredBack,
+    seedShortcutEcho: () => _isBackEcho(_BackSource.shortcut),
+  );
+
+  /// Structural gate half; the guide-specific half is the screen's
+  /// registered handler's `canInterceptHoldBack`.
+  bool _canStartBackHold() {
+    if (_playerArgs != null || _playerModalDialogVisible) return false;
+    if (GoRouter.of(context).canPop()) return false;
+    final route = RouteNames.mainRoutes[widget.navigationShell.currentIndex];
+    if (route != RouteNames.liveTv) return false;
+    return _holdBackPreviewHandlerByRoute[route]?.canInterceptHoldBack() ??
+        false;
+  }
+
+  void _fireBackHold() {
+    final route = RouteNames.mainRoutes[widget.navigationShell.currentIndex];
+    _holdBackPreviewHandlerByRoute[route]?.expandPreview();
+  }
+
+  /// Early release, mid-hold something opened over us (player, dialog, a
+  /// route push): running a deferred back into it would close something
+  /// the user did not press against - swallow instead.
+  bool _runDeferredBack() {
+    if (_playerArgs != null ||
+        _playerModalDialogVisible ||
+        GoRouter.of(context).canPop()) {
+      return true;
+    }
+    return _runBackShortcut();
   }
 
   void _openChannel(Channel channel) {
@@ -2154,6 +2222,8 @@ class AppShellState extends ConsumerState<AppShell>
             _registerContentEntryFocus(RouteNames.liveTv, node),
         onBackHandlerReady: (handler) =>
             _registerContentBackHandler(RouteNames.liveTv, handler),
+        onHoldBackPreviewReady: (handler) =>
+            _registerHoldBackPreviewHandler(RouteNames.liveTv, handler),
         onSearchShows: _dvrActions.searchEpgShows,
         onShowSelect: _openShow,
         onPreviewHandoff: _openPreviewHandoff,

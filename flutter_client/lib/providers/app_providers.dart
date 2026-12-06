@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:m3u_tv/app/floating_player_host.dart';
+import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/epg/epg_recording_index.dart';
 import 'package:m3u_tv/features/multiview/multiview_controller.dart';
 import 'package:m3u_tv/playback/editor_stream_session_gateway.dart';
@@ -300,6 +301,12 @@ final playerOverlayActiveProvider = StateProvider<bool>((ref) => false);
 /// Whether the open player is floating over the app (minimized) rather
 /// than full screen. [playerOverlayActiveProvider] stays true meanwhile.
 final playerMinimizedProvider = StateProvider<bool>((ref) => false);
+
+/// Test seam: builds LiveTvScreen's preview player controller. Null in
+/// production - the screen builds it with the production orchestrator
+/// wiring (see LiveTvScreen._syncPreviewPlayer).
+final previewPlayerControllerFactoryProvider =
+    Provider<EpgPreviewPlayerController Function()?>((_) => null);
 
 /// Where AppShell draws its player while it floats (see
 /// FloatingPlayerHost), above the pages pushed over the shell.

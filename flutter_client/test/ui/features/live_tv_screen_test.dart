@@ -4,9 +4,14 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m3u_tv/app/back_hold_gesture.dart';
+import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/epg/timeline_epg_view.dart';
 import 'package:m3u_tv/features/live_tv/live_tv_screen.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
+import 'package:m3u_tv/playback/playback_capabilities.dart';
+import 'package:m3u_tv/playback/playback_orchestrator.dart';
+import 'package:m3u_tv/playback/player_adapter.dart';
 import 'package:m3u_tv/providers/app_providers.dart';
 import 'package:m3u_tv/services/catalog_db/catalog_repository.dart';
 import 'package:m3u_tv/services/domain_models.dart';
@@ -21,6 +26,8 @@ import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fixtures/seeded_catalog.dart';
+import '../player/fake_player_adapter.dart';
+import '../player/fake_transcode_gateway.dart';
 
 /// #217 made the Live TV search field `activateOnSelect: true` - on TV it
 /// renders as a non-editing button facade until activated, so there is no
@@ -751,6 +758,236 @@ void main() {
           find.byKey(const ValueKey('timeline-previous-day')),
           findsOneWidget,
         );
+      });
+    });
+
+    group('hold-Back expands the guide preview', () {
+      final now = DateTime.now();
+
+      /// A live programme for BBC One spanning [now].
+      final liveProgram = EpgProgram(
+        channelId: 'bbc.one',
+        title: 'Evening News',
+        description: 'x',
+        start: now.subtract(const Duration(minutes: 15)),
+        end: now.add(const Duration(minutes: 15)),
+      );
+
+      /// A preview already playing [initialChannel]; never builds a player
+      /// (same shape as timeline_epg_view_test's _FakePreviewPlayer).
+      testWidgets('expand opens the preview channel via the handoff', (
+        tester,
+      ) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        EpgPreviewLease? handed;
+        final selected = <Channel>[];
+        final orchestrator = PlaybackOrchestrator(
+          platform: PlaybackPlatform.desktop,
+          adapters: <PlaybackBackend, PlayerAdapter>{
+            PlaybackBackend.desktopLibmpv: FakePlayerAdapter(
+              capabilities: PlaybackCapabilities.desktopLibmpv,
+              textureId: 42,
+            ),
+          },
+          transcodeGateway: FakeTranscodeGateway(),
+        );
+        addTearDown(orchestrator.dispose);
+        final fake = _HoldBackFakePreview(
+          testChannels.first,
+          leaseOrchestrator: () => orchestrator,
+        );
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            previewPlayerFactory: () => fake,
+            onPreviewHandoff: (lease, _) => handed = lease,
+            onChannelSelect: selected.add,
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(handler, isNotNull);
+        expect(handler!.canInterceptHoldBack(), isTrue);
+        expect(handler!.expandPreview(), isTrue);
+        await tester.pump();
+
+        expect(handed?.channel.id, testChannels.first.id);
+        expect(selected, isEmpty);
+      });
+
+      testWidgets('a lend that fails falls back to onChannelSelect', (
+        tester,
+      ) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        var handoffs = 0;
+        final selected = <Channel>[];
+        final fake = _HoldBackFakePreview(testChannels.first);
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            previewPlayerFactory: () => fake,
+            onPreviewHandoff: (_, _) => handoffs++,
+            onChannelSelect: selected.add,
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(handler!.expandPreview(), isTrue);
+        await tester.pumpAndSettle();
+
+        expect(handoffs, 0);
+        expect(selected, [testChannels.first]);
+      });
+
+      testWidgets('gate is false in the list view', (tester) async {
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            epgService: epgService,
+            previewPlayerFactory: () =>
+                _HoldBackFakePreview(testChannels.first),
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(handler, isNotNull);
+        expect(handler!.canInterceptHoldBack(), isFalse);
+      });
+
+      testWidgets('gate is false when the preview is not playing', (
+        tester,
+      ) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        final fake = _HoldBackFakePreview(null);
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            epgService: epgService,
+            previewPlayerFactory: () => fake,
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(handler!.canInterceptHoldBack(), isFalse);
+        expect(handler!.expandPreview(), isFalse);
+      });
+
+      testWidgets('gate is false when the preview errored', (tester) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        final fake = _HoldBackFakePreview(testChannels.first)..hasError = true;
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            epgService: epgService,
+            previewPlayerFactory: () => fake,
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(handler!.canInterceptHoldBack(), isFalse);
+        expect(handler!.expandPreview(), isFalse);
+      });
+
+      testWidgets('expand is refused while a player is active', (tester) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        var handoffs = 0;
+        final fake = _HoldBackFakePreview(testChannels.first);
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            previewPlayerFactory: () => fake,
+            onPreviewHandoff: (_, _) => handoffs++,
+            onHoldBackPreviewReady: (h) => handler = h,
+            playerOverlayActive: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(handler!.canInterceptHoldBack(), isTrue);
+        expect(handler!.expandPreview(), isFalse);
+        expect(handoffs, 0);
+      });
+
+      testWidgets('a channel stopped mid-hold expands to nothing', (
+        tester,
+      ) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        var handoffs = 0;
+        final selected = <Channel>[];
+        final fake = _HoldBackFakePreview(testChannels.first);
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            previewPlayerFactory: () => fake,
+            onPreviewHandoff: (_, _) => handoffs++,
+            onChannelSelect: selected.add,
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        await fake.stop();
+
+        expect(handler!.expandPreview(), isFalse);
+        expect(handoffs, 0);
+        expect(selected, isEmpty);
       });
     });
   });
@@ -1970,6 +2207,57 @@ void main() {
   });
 }
 
+/// A preview controller with a preset playing channel, for hold-Back
+/// tests. Lends a real lease when [leaseOrchestrator] is provided (the
+/// handoff's "no restart" path); without one, [lend] fails the way the
+/// real controller does when no player is open, so the fallback runs.
+class _HoldBackFakePreview extends EpgPreviewPlayerController {
+  _HoldBackFakePreview(this.initialChannel, {this.leaseOrchestrator})
+    : _playing = initialChannel,
+      super(buildPlayer: () => throw UnimplementedError());
+
+  final Channel? initialChannel;
+  final PlaybackOrchestrator Function()? leaseOrchestrator;
+
+  Channel? _playing;
+  bool _hasError = false;
+
+  @override
+  Channel? get channel => _playing;
+
+  @override
+  bool get hasError => _hasError;
+
+  set hasError(bool value) => _hasError = value;
+
+  @override
+  bool isPlaying(Channel channel) => _playing?.id == channel.id;
+
+  @override
+  Future<void> play(Channel channel) async {
+    _playing = channel;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> stop({bool keepStreamWarm = false}) async {
+    _playing = null;
+    notifyListeners();
+  }
+
+  @override
+  EpgPreviewLease? lend() {
+    final channel = _playing;
+    final orchestrator = leaseOrchestrator?.call();
+    if (channel == null || orchestrator == null) return null;
+    return EpgPreviewLease(
+      orchestrator: orchestrator,
+      channel: channel,
+      surfaceKey: GlobalKey(),
+    );
+  }
+}
+
 class _SlowPersistentJsonStore extends PersistentJsonStore {
   _SlowPersistentJsonStore({
     required super.file,
@@ -2038,6 +2326,10 @@ class _TestApp extends StatelessWidget {
     this.onSearchShows,
     this.onShowSelect,
     this.fontSize,
+    this.previewPlayerFactory,
+    this.onPreviewHandoff,
+    this.onHoldBackPreviewReady,
+    this.playerOverlayActive = false,
   });
 
   final List<Channel> channels;
@@ -2055,6 +2347,13 @@ class _TestApp extends StatelessWidget {
   final Future<List<EpgShow>> Function(String query)? onSearchShows;
   final void Function(EpgShow)? onShowSelect;
   final AppFontSize? fontSize;
+
+  /// Test seam: the guide's preview player controller (see
+  /// previewPlayerControllerFactoryProvider).
+  final EpgPreviewPlayerController Function()? previewPlayerFactory;
+  final EpgPreviewHandoff? onPreviewHandoff;
+  final ValueChanged<EpgHoldBackHandler>? onHoldBackPreviewReady;
+  final bool playerOverlayActive;
 
   @override
   Widget build(BuildContext context) {
@@ -2075,6 +2374,16 @@ class _TestApp extends StatelessWidget {
               .map((recording) => recording.channelId)
               .whereType<int>()
               .toSet(),
+        ),
+        previewPlayerControllerFactoryProvider.overrideWith(
+          (_) => previewPlayerFactory,
+        ),
+        playerOverlayActiveProvider.overrideWith((_) => playerOverlayActive),
+        // The hold-Back tests run _syncPreviewPlayer with a view settings
+        // service, which reads the proxy-rewrite hook before the (faked)
+        // controller factory; this app-state has no AppStateController.
+        applyProxyPlaybackProvider.overrideWith(
+          (_) => (streamUrl, {required type}) => streamUrl,
         ),
       ],
       child: MaterialApp(
@@ -2106,6 +2415,8 @@ class _TestApp extends StatelessWidget {
           onScheduleProgram: onScheduleProgram,
           onSearchShows: onSearchShows,
           onShowSelect: onShowSelect,
+          onPreviewHandoff: onPreviewHandoff,
+          onHoldBackPreviewReady: onHoldBackPreviewReady,
         ),
       ),
     );

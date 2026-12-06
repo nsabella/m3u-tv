@@ -10,6 +10,7 @@ import 'package:m3u_tv/app/app_shell.dart';
 import 'package:m3u_tv/app/floating_player_host.dart';
 import 'package:m3u_tv/app/navigation_sidebar.dart';
 import 'package:m3u_tv/app/system_ui_policy.dart';
+import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/home/home_spotlight_hero.dart';
 import 'package:m3u_tv/features/player/playback_controls.dart';
 import 'package:m3u_tv/features/player/player_screen.dart';
@@ -2165,6 +2166,206 @@ void main() {
     });
   });
 
+  group('hold-Back expands the EPG guide preview', () {
+    const newsChannel = Channel(
+      id: 101,
+      name: 'Route News',
+      streamUrl: 'http://example.com/live/101.m3u8',
+      categoryId: 'live',
+      epgChannelId: 'route.news',
+    );
+
+    /// A live programme for [newsChannel] spanning now, so the guide's
+    /// programme grid has a cursor target.
+    EpgProgram guideProgram() {
+      final now = DateTime.now();
+      return EpgProgram(
+        channelId: 'route.news',
+        title: 'Evening News',
+        description: 'x',
+        start: now.subtract(const Duration(minutes: 15)),
+        end: now.add(const Duration(minutes: 15)),
+      );
+    }
+
+    /// flutter_test's simulator has no known physical key for goBack, so the
+    /// hold-Back tests send it with an explicit physical key on the Android
+    /// platform (the one that actually produces BACK); the gesture and every
+    /// back handler read only the logical key.
+    Future<bool> pressBackDown(WidgetTester tester) =>
+        tester.sendKeyDownEvent(
+          LogicalKeyboardKey.goBack,
+          platform: 'android',
+          physicalKey: PhysicalKeyboardKey.escape,
+        );
+
+    Future<bool> pressBackUp(WidgetTester tester) =>
+        tester.sendKeyUpEvent(
+          LogicalKeyboardKey.goBack,
+          platform: 'android',
+          physicalKey: PhysicalKeyboardKey.escape,
+        );
+
+    Future<AppStateController> connectedGuideAppState(
+      EpgProgram program,
+    ) async {
+      final epgService = EpgService()..loadPrograms([program]);
+      final appState = _testAppState(
+        xtreamService: _NavigationXtreamService(
+          liveChannels: const [newsChannel],
+        ),
+        epgService: epgService,
+      );
+      addTearDown(appState.dispose);
+      await appState.connectXtream(
+        const UserCredentials(
+          server: 'http://example.com',
+          username: 'user',
+          password: 'pass',
+        ),
+      );
+      return appState;
+    }
+
+    Finder cursorInProgramCell(EpgProgram program) => find.descendant(
+      of: find.byKey(
+        ValueKey(
+          'timeline-program-${program.channelId}-'
+          '${program.start.toIso8601String()}',
+        ),
+      ),
+      matching: find.byKey(const ValueKey('timeline-cursor')),
+    );
+
+    /// Enters the guide's programme grid from wherever the tab's focus
+    /// landed after the sidebar navigation.
+    Future<void> enterGuideGrid(WidgetTester tester, EpgProgram program) async {
+      final inProgramCell = cursorInProgramCell(program);
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(
+          i.isEven
+              ? LogicalKeyboardKey.arrowRight
+              : LogicalKeyboardKey.arrowDown,
+        );
+        await tester.pump();
+        if (tester.any(inProgramCell)) return;
+      }
+      fail('could not reach the programme grid from the Live TV tab');
+    }
+
+    Future<void> pumpGuide(
+      WidgetTester tester,
+      AppStateController appState,
+    ) async {
+      await tester.pumpWidget(
+        _TestApp(
+          deviceType: DeviceType.tv,
+          appState: appState,
+          previewPlayerFactory: () => _FakeHoldBackPreview(
+            newsChannel,
+            orchestratorFor: _testPlaybackOrchestrator,
+          ),
+        ),
+      );
+      await _pumpAppFrame(tester);
+      await tester.tap(_sidebarText('Live TV'));
+      await _pumpAppFrame(tester);
+    }
+
+    testWidgets('holding Back opens the preview channel full screen', (
+      tester,
+    ) async {
+      final program = guideProgram();
+      final appState = await connectedGuideAppState(program);
+      await pumpGuide(tester, appState);
+      await enterGuideGrid(tester, program);
+
+      await pressBackDown(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+      await pressBackUp(tester);
+      await tester.pump();
+
+      expect(find.text('Player route: Route News'), findsOneWidget);
+      expect(
+        tester
+            .widget<NavigationSidebar>(find.byType(NavigationSidebar))
+            .sidebarActive,
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a short Back press still backs out of the guide normally', (
+      tester,
+    ) async {
+      final program = guideProgram();
+      final appState = await connectedGuideAppState(program);
+      await pumpGuide(tester, appState);
+      await enterGuideGrid(tester, program);
+
+      await pressBackDown(tester);
+      await pressBackUp(tester);
+      await tester.pump();
+
+      expect(find.text('Player route: Route News'), findsNothing);
+      // The one back returned the cursor to the channel cell; it did not
+      // fall through to the sidebar (that would mean two backs ran).
+      expect(cursorInProgramCell(program), findsNothing);
+      expect(
+        tester
+            .widget<NavigationSidebar>(find.byType(NavigationSidebar))
+            .sidebarActive,
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the popRoute echo is suppressed while a hold is pending', (
+      tester,
+    ) async {
+      final program = guideProgram();
+      final appState = await connectedGuideAppState(program);
+      await pumpGuide(tester, appState);
+      await enterGuideGrid(tester, program);
+
+      await pressBackDown(tester);
+      await _sendPlatformNavigationMethod(tester, const MethodCall('popRoute'));
+      await tester.pump();
+      await pressBackUp(tester);
+      await tester.pump();
+
+      expect(find.text('Player route: Route News'), findsNothing);
+      // Exactly one back ran: out of the programme cell, but not as far as
+      // the sidebar.
+      expect(cursorInProgramCell(program), findsNothing);
+      expect(
+        tester
+            .widget<NavigationSidebar>(find.byType(NavigationSidebar))
+            .sidebarActive,
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Back while a player is open is not held', (tester) async {
+      final program = guideProgram();
+      final appState = await connectedGuideAppState(program);
+      await pumpGuide(tester, appState);
+
+      await tester.tap(find.text('Route News').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Player route: Route News'), findsOneWidget);
+
+      await pressBackDown(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Player route: Route News'), findsNothing);
+      await pressBackUp(tester);
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
   testWidgets('Home shows DVR recordings at the bottom when DVR is enabled', (
     tester,
   ) async {
@@ -3193,6 +3394,7 @@ class _TestApp extends StatefulWidget {
     this.systemUiPolicy,
     this.playbackOrchestratorBuilder,
     this.useProductionPlayer = false,
+    this.previewPlayerFactory,
   });
 
   final DeviceType deviceType;
@@ -3201,6 +3403,10 @@ class _TestApp extends StatefulWidget {
   final SystemUiPolicy? systemUiPolicy;
   final PlaybackOrchestrator Function()? playbackOrchestratorBuilder;
   final bool useProductionPlayer;
+
+  /// Test seam: the Live TV guide's preview player controller (see
+  /// previewPlayerControllerFactoryProvider).
+  final EpgPreviewPlayerController Function()? previewPlayerFactory;
 
   @override
   State<_TestApp> createState() => _TestAppState();
@@ -3238,7 +3444,13 @@ class _TestAppState extends State<_TestApp> {
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
-      overrides: [overrideAppState(_appState)],
+      overrides: [
+        if (widget.previewPlayerFactory != null)
+          previewPlayerControllerFactoryProvider.overrideWith(
+            (_) => widget.previewPlayerFactory,
+          ),
+        overrideAppState(_appState),
+      ],
       child: MaterialApp.router(
         title: 'M3U TV Test',
         theme: ThemeData.dark(useMaterial3: true),
@@ -3586,4 +3798,47 @@ class _NavigationXtreamService extends XtreamService {
     String viewerId,
     int seriesId,
   ) async => const <Progress>[];
+}
+
+/// A preview controller preset to be playing [initialChannel], for the
+/// hold-Back tests. Lends a real lease so the handoff opens the player
+/// route on the same (stub) surface, like the production handoff.
+class _FakeHoldBackPreview extends EpgPreviewPlayerController {
+  _FakeHoldBackPreview(this.initialChannel, {required this.orchestratorFor})
+    : _playing = initialChannel,
+      super(buildPlayer: () => throw UnimplementedError());
+
+  final Channel initialChannel;
+  final PlaybackOrchestrator Function() orchestratorFor;
+
+  Channel? _playing;
+
+  @override
+  Channel? get channel => _playing;
+
+  @override
+  bool isPlaying(Channel channel) => _playing?.id == channel.id;
+
+  @override
+  Future<void> play(Channel channel) async {
+    _playing = channel;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> stop({bool keepStreamWarm = false}) async {
+    _playing = null;
+    notifyListeners();
+  }
+
+  @override
+  EpgPreviewLease? lend() {
+    final channel = _playing;
+    if (channel == null) return null;
+    return EpgPreviewLease(
+      orchestrator: orchestratorFor(),
+      channel: channel,
+      surfaceKey: GlobalKey(),
+    );
+  }
 }
