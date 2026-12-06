@@ -2,7 +2,11 @@ name: m3u_tv
 description: Flutter rewrite workspace for the M3U TV client.
 publish_to: 'none'
 
-version: 1.4.1+34
+# Re-versioned bootstrap build: the original v1.4.1+34 bootstrap (in-app
+# self-updater) plus a backport of the nsab version parsing/comparison
+# (app_version_service.dart) so this build understands its own -nsab.N
+# suffix. Based on upstream v1.4.0; the tag v1.4.0-nsab.1 points here.
+version: 1.4.0-nsab.1+35
 
 environment:
   sdk: ^3.12.0
