@@ -2,7 +2,12 @@ name: m3u_tv
 description: Flutter rewrite workspace for the M3U TV client.
 publish_to: 'none'
 
-version: 1.4.1+34
+# Fork version scheme: upstream base + a -nsab.N pre-release suffix, so
+# fork releases never collide with upstream's plain x.y.z numbers (the
+# updater's comparison and publish-fork-release.sh both understand it).
+# Bump N (or the base after an upstream merge) and the +build together
+# before each release.
+version: 1.4.0-nsab.1+35
 
 environment:
   sdk: ^3.12.0

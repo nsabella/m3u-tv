@@ -61,8 +61,11 @@ class AppVersionService {
 
   static const _pubspecUrl =
       'https://raw.githubusercontent.com/m3ue/m3u-tv/master/flutter_client/pubspec.yaml';
+  // Fork builds carry a `-nsab.N` pre-release suffix on their version
+  // (see _splitForkVersion), so the capture keeps letters and hyphens;
+  // the `+build` segment stays excluded from the version string.
   static final _versionPattern = RegExp(
-    r'^version:\s*([0-9.]+)',
+    r'^version:\s*([0-9A-Za-z.-]+)',
     multiLine: true,
   );
 
@@ -152,11 +155,19 @@ class AppVersionService {
     }
   }
 
-  /// Compares dot-separated numeric version strings. Returns true if
-  /// [remote] is greater than [local].
+  /// Compares version strings. Returns true if [remote] is greater than
+  /// [local].
+  ///
+  /// Fork builds carry a `-nsab.N` pre-release suffix (`1.4.1-nsab.2`):
+  /// the numeric base is compared first, then the fork number, so a base
+  /// bump (1.4.1 → 1.4.2) wins over any same-base fork number, and an
+  /// upstream release of the same base (plain `1.4.1`, fork number 0) is
+  /// never newer than an installed fork build.
   bool _isNewer(String remote, String local) {
-    final remoteParts = remote.split('.').map(_toInt).toList();
-    final localParts = local.split('.').map(_toInt).toList();
+    final (remoteBase, remoteFork) = _splitForkVersion(remote);
+    final (localBase, localFork) = _splitForkVersion(local);
+    final remoteParts = remoteBase.split('.').map(_toInt).toList();
+    final localParts = localBase.split('.').map(_toInt).toList();
     final length = remoteParts.length > localParts.length
         ? remoteParts.length
         : localParts.length;
@@ -165,7 +176,19 @@ class AppVersionService {
       final l = i < localParts.length ? localParts[i] : 0;
       if (r != l) return r > l;
     }
-    return false;
+    return remoteFork > localFork;
+  }
+
+  /// Splits `1.4.1-nsab.2` into (`1.4.1`, 2); a version without a fork
+  /// suffix is (version, 0).
+  static (String, int) _splitForkVersion(String version) {
+    final dash = version.indexOf('-');
+    if (dash < 0) return (version, 0);
+    final fork = version.substring(dash + 1);
+    return (
+      version.substring(0, dash),
+      int.tryParse(fork.split('.').last) ?? 0,
+    );
   }
 
   int _toInt(String value) => int.tryParse(value) ?? 0;

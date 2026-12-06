@@ -6,7 +6,7 @@
 #   ./scripts/publish-fork-release.sh
 #
 # Before running:
-#   1. Bump `version:` in pubspec.yaml (e.g. 1.4.1+34) and commit the change.
+#   1. Bump `version:` in pubspec.yaml (e.g. 1.4.1-nsab.1+34) and commit it.
 #      The app compares its bundled pubspec version against the release asset
 #      name, so a committed bump is required for the update to be seen.
 #   2. Be authenticated: `gh auth login`.
@@ -41,7 +41,7 @@ for arg in "$@"; do
     esac
 done
 
-version="$(sed -n 's/^version: \([0-9.]*\)+[0-9]*$/\1/p' pubspec.yaml)"
+version="$(sed -n 's/^version: \([0-9.]*\(-nsab\.[0-9]*\)*\)+[0-9]*$/\1/p' pubspec.yaml)"
 if [[ -z "$version" ]]; then
     echo "Could not read a version: line from pubspec.yaml." >&2
     exit 1
