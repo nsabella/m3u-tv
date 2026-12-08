@@ -1207,6 +1207,34 @@ void main() {
       expect(find.byType(EpgOverlay), findsOneWidget);
       expect(find.textContaining('Next:'), findsNothing);
     });
+
+    // FORK: quality badges — detected-stream-property chips.
+    testWidgets('shows quality badges when provided', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: EpgOverlay(
+            currentTitle: 'Current Show',
+            currentProgress: 0.3,
+            qualityBadges: ['FHD', '25 FPS', '5.1'],
+          ),
+        ),
+      );
+      expect(find.text('FHD'), findsOneWidget);
+      expect(find.text('25 FPS'), findsOneWidget);
+      expect(find.text('5.1'), findsOneWidget);
+    });
+
+    testWidgets('omits quality badge row when null', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: EpgOverlay(
+            currentTitle: 'Current Show',
+            currentProgress: 0.3,
+          ),
+        ),
+      );
+      expect(find.text('FHD'), findsNothing);
+    });
   });
 
   group('NowPlayingOverlay', () {
@@ -1258,6 +1286,22 @@ void main() {
         ),
       );
       expect(find.byType(NowPlayingOverlay), findsOneWidget);
+    });
+
+    // FORK: quality badges — detected-stream-property chips.
+    testWidgets('shows quality badges when provided', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: NowPlayingOverlay(
+            badgeLabel: 'Movie',
+            title: 'Some Movie',
+            qualityBadges: ['1920×1080', '25 FPS', '5.1'],
+          ),
+        ),
+      );
+      expect(find.text('1920×1080'), findsOneWidget);
+      expect(find.text('25 FPS'), findsOneWidget);
+      expect(find.text('5.1'), findsOneWidget);
     });
   });
 
@@ -1332,6 +1376,102 @@ void main() {
         find.text("Seeking isn't available while transcoding"),
         findsNothing,
       );
+    });
+
+    // FORK: quality badges — the NowPlayingOverlay's chips reflect the
+    // stream properties the player has detected.
+    testWidgets('shows detected quality badges on the VOD overlay', (
+      tester,
+    ) async {
+      final adapter = FakePlayerAdapter(
+        capabilities: PlaybackCapabilities.desktopLibmpv,
+        textureId: 42,
+      );
+      final orchestrator = PlaybackOrchestrator(
+        platform: PlaybackPlatform.desktop,
+        adapters: <PlaybackBackend, PlayerAdapter>{
+          PlaybackBackend.desktopLibmpv: adapter,
+        },
+        transcodeGateway: FakeTranscodeGateway(),
+      );
+      addTearDown(orchestrator.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlayerScreen(
+            args: const PlayerArgs(
+              streamUrl: 'https://example.com/movie.mkv',
+              title: 'Movie Fixture',
+              type: 'vod',
+            ),
+            orchestrator: orchestrator,
+            epgService: EpgService(clock: () => DateTime.utc(2026)),
+          ),
+        ),
+      );
+      await tester.pump();
+      adapter.emitState(
+        const PlaybackState(
+          backend: PlaybackBackend.desktopLibmpv,
+          status: PlaybackStatus.playing,
+          duration: Duration(hours: 1),
+          videoWidth: 1920,
+          videoHeight: 1080,
+          videoFps: 23.976,
+          audioChannelCount: 6,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('1920×1080'), findsOneWidget);
+      expect(find.text('24 FPS'), findsOneWidget);
+      expect(find.text('5.1'), findsOneWidget);
+    });
+
+    testWidgets('omits quality badges when nothing is detected', (tester) async {
+      final adapter = FakePlayerAdapter(
+        capabilities: PlaybackCapabilities.desktopLibmpv,
+        textureId: 42,
+      );
+      final orchestrator = PlaybackOrchestrator(
+        platform: PlaybackPlatform.desktop,
+        adapters: <PlaybackBackend, PlayerAdapter>{
+          PlaybackBackend.desktopLibmpv: adapter,
+        },
+        transcodeGateway: FakeTranscodeGateway(),
+      );
+      addTearDown(orchestrator.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlayerScreen(
+            args: const PlayerArgs(
+              streamUrl: 'https://example.com/movie.mkv',
+              title: 'Movie Fixture',
+              type: 'vod',
+            ),
+            orchestrator: orchestrator,
+            epgService: EpgService(clock: () => DateTime.utc(2026)),
+          ),
+        ),
+      );
+      await tester.pump();
+      adapter.emitState(
+        const PlaybackState(
+          backend: PlaybackBackend.desktopLibmpv,
+          status: PlaybackStatus.playing,
+          duration: Duration(hours: 1),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('1920×1080'), findsNothing);
+      expect(find.text('25 FPS'), findsNothing);
+      expect(find.text('5.1'), findsNothing);
     });
 
     testWidgets(

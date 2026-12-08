@@ -554,6 +554,11 @@ class Media3PlaybackPlugin(
         positionMs: Long? = null,
         durationMs: Long? = null,
         videoAspectRatio: Double? = null,
+        // FORK: quality badges — raw detection values for the Dart overlays.
+        videoWidth: Int? = null,
+        videoHeight: Int? = null,
+        videoFps: Double? = null,
+        audioChannelCount: Int? = null,
         audioTracks: List<Map<String, Any?>>? = null,
         subtitleTracks: List<Map<String, Any?>>? = null,
         selectedAudioTrackId: String? = null,
@@ -569,6 +574,11 @@ class Media3PlaybackPlugin(
         if (positionMs != null) event["positionMs"] = positionMs
         if (durationMs != null) event["durationMs"] = durationMs
         if (videoAspectRatio != null) event["videoAspectRatio"] = videoAspectRatio
+        // FORK: quality badges
+        if (videoWidth != null) event["videoWidth"] = videoWidth
+        if (videoHeight != null) event["videoHeight"] = videoHeight
+        if (videoFps != null) event["videoFps"] = videoFps
+        if (audioChannelCount != null) event["audioChannelCount"] = audioChannelCount
         if (audioTracks != null) event["audioTracks"] = audioTracks
         if (subtitleTracks != null) event["subtitleTracks"] = subtitleTracks
         if (includeSelectedAudioTrackId) event["selectedAudioTrackId"] = selectedAudioTrackId
@@ -630,11 +640,17 @@ class Media3PlaybackPlugin(
     }
 
     private fun emitTrackSnapshot(playerId: String, player: Player) {
+        val state = states[playerId]
         emit(
             playerId = playerId,
             type = if (player.isPlaying) "playing" else "ready",
             positionMs = player.currentPosition,
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 },
+            // FORK: quality badges
+            videoWidth = state?.let { detectedVideoWidth(it, player) },
+            videoHeight = state?.let { detectedVideoHeight(it, player) },
+            videoFps = state?.let { detectedVideoFps(player) },
+            audioChannelCount = state?.let { detectedAudioChannelCount(player) },
             audioTracks = playbackTracks(player.currentTracks, C.TRACK_TYPE_AUDIO),
             subtitleTracks = playbackTracks(player.currentTracks, C.TRACK_TYPE_TEXT),
             selectedAudioTrackId = selectedTrackId(player.currentTracks, C.TRACK_TYPE_AUDIO),
@@ -672,6 +688,38 @@ class Media3PlaybackPlugin(
         }
         return null
     }
+
+    // FORK: quality badges — the selected audio track's format, whose
+    // channelCount drives the overlay's mono/stereo/5.1/7.1 chip.
+    private fun selectedAudioFormat(tracks: Tracks): Format? {
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_AUDIO) continue
+            for (trackIndex in 0 until group.length) {
+                if (group.isTrackSelected(trackIndex)) return group.getTrackFormat(trackIndex)
+            }
+        }
+        return null
+    }
+
+    // FORK: quality badges — helpers for the detected stream properties
+    // attached to each emit. Video dimensions fall back to the cached size
+    // for events that fire before the renderer's input format is set.
+    private fun detectedVideoWidth(state: PlayerState, player: Player): Int? =
+        (player.videoFormat?.width ?: 0).takeIf { it > 0 }
+            ?: state.lastVideoWidth.takeIf { it > 0 }
+
+    private fun detectedVideoHeight(state: PlayerState, player: Player): Int? =
+        (player.videoFormat?.height ?: 0).takeIf { it > 0 }
+            ?: state.lastVideoHeight.takeIf { it > 0 }
+
+    private fun detectedVideoFps(player: Player): Double? =
+        player.videoFormat?.frameRate?.takeIf { it > 0f }?.toDouble()
+
+    private fun detectedAudioChannelCount(player: Player, tracks: Tracks? = null): Int? =
+        (tracks ?: player.currentTracks)
+            .let { selectedAudioFormat(it) }
+            ?.channelCount
+            ?.takeIf { it > 0 }
 
     /**
      * Turns display mode changes on or off for the stream already playing
@@ -879,6 +927,11 @@ class Media3PlaybackPlugin(
                         positionMs = player.currentPosition,
                         durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 },
                         videoAspectRatio = aspectRatio.toDouble(),
+                        // FORK: quality badges
+                        videoWidth = detectedVideoWidth(state, player),
+                        videoHeight = detectedVideoHeight(state, player),
+                        videoFps = detectedVideoFps(player),
+                        audioChannelCount = detectedAudioChannelCount(player),
                     )
                 }
             }

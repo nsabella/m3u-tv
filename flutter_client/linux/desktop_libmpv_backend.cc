@@ -310,6 +310,11 @@ struct EventSnapshot {
   bool buffering = false;
   bool eof = false;
   double video_aspect_ratio = 0.0;
+  // FORK: quality badges — raw detection values for the Dart overlays.
+  double video_width = 0.0;
+  double video_height = 0.0;
+  double video_fps = 0.0;
+  int audio_channel_count = 0;
   double speed = 0.0;
   std::string aid;
   std::string sid;
@@ -1265,6 +1270,19 @@ FlValue* BuildEventValue(const EventSnapshot& snapshot) {
   if (snapshot.video_aspect_ratio > 0.0) {
     fl_value_set_string_take(event, "videoAspectRatio", fl_value_new_float(snapshot.video_aspect_ratio));
   }
+  // FORK: quality badges
+  if (snapshot.video_width > 0.0) {
+    fl_value_set_string_take(event, "videoWidth", fl_value_new_float(snapshot.video_width));
+  }
+  if (snapshot.video_height > 0.0) {
+    fl_value_set_string_take(event, "videoHeight", fl_value_new_float(snapshot.video_height));
+  }
+  if (snapshot.video_fps > 0.0) {
+    fl_value_set_string_take(event, "videoFps", fl_value_new_float(snapshot.video_fps));
+  }
+  if (snapshot.audio_channel_count > 0) {
+    fl_value_set_string_take(event, "audioChannelCount", fl_value_new_int(snapshot.audio_channel_count));
+  }
   if (snapshot.speed > 0.0) {
     fl_value_set_string_take(event, "speed", fl_value_new_float(snapshot.speed));
   }
@@ -1340,6 +1358,11 @@ void PlayerInstance::ReadSnapshotProperties(EventSnapshot* snapshot) {
   snapshot->buffering = false;
   snapshot->eof = false;
   snapshot->video_aspect_ratio = 0.0;
+  // FORK: quality badges
+  snapshot->video_width = 0.0;
+  snapshot->video_height = 0.0;
+  snapshot->video_fps = 0.0;
+  snapshot->audio_channel_count = 0;
   snapshot->speed = 0.0;
   snapshot->aid.clear();
   snapshot->sid.clear();
@@ -1364,6 +1387,15 @@ void PlayerInstance::ReadSnapshotProperties(EventSnapshot* snapshot) {
     if (DoubleProperty(this, "dwidth", &width) && DoubleProperty(this, "dheight", &height) && height > 0.0) {
       snapshot->video_aspect_ratio = width / height;
     }
+  }
+
+  // FORK: quality badges
+  DoubleProperty(this, "dwidth", &snapshot->video_width);
+  DoubleProperty(this, "dheight", &snapshot->video_height);
+  DoubleProperty(this, "container-fps", &snapshot->video_fps);
+  double audio_channels = 0.0;
+  if (DoubleProperty(this, "audio-params/channel-count", &audio_channels)) {
+    snapshot->audio_channel_count = static_cast<int>(audio_channels);
   }
 
   snapshot->has_aid = StringProperty(this, "aid", &snapshot->aid);

@@ -64,6 +64,54 @@ void main() {
       expect(event.sid, isNull);
     });
 
+    // FORK: quality badges — raw detection keys ride alongside the aspect
+    // ratio on the same wire map.
+    test('parses quality badge keys from map', () {
+      final event = DesktopLibmpvEvent.fromMap(<String, Object?>{
+        'schemaVersion': 1,
+        'handle': 1,
+        'sequence': 0,
+        'kind': 'FILE_LOADED',
+        'videoWidth': 1920.0,
+        'videoHeight': 1080.0,
+        'videoFps': 25.0,
+        'audioChannelCount': 6.0,
+      });
+
+      expect(event.videoWidth, 1920);
+      expect(event.videoHeight, 1080);
+      expect(event.videoFps, 25.0);
+      expect(event.audioChannelCount, 6);
+    });
+
+    test('reducer preserves quality values across sparse events', () {
+      const base = PlaybackState(
+        backend: PlaybackBackend.desktopLibmpv,
+        status: PlaybackStatus.ready,
+        videoWidth: 1920,
+        videoHeight: 1080,
+        videoFps: 25,
+        audioChannelCount: 6,
+      );
+      final event = DesktopLibmpvEvent.fromMap(<String, Object?>{
+        'schemaVersion': 1,
+        'handle': 1,
+        'sequence': 0,
+        'kind': 'PLAYBACK_RESTART',
+        'positionMs': 5000,
+      });
+      final reduced = DesktopLibmpvEventReducer.reduce(
+        base,
+        event,
+        const PlaybackSource(uri: 'https://example.com/live.m3u8'),
+      );
+
+      expect(reduced.videoWidth, 1920);
+      expect(reduced.videoHeight, 1080);
+      expect(reduced.videoFps, 25.0);
+      expect(reduced.audioChannelCount, 6);
+    });
+
     test('normalizes omitted and zero native durations as unknown', () {
       final linuxEvent = DesktopLibmpvEvent.fromMap(<String, Object?>{
         'schemaVersion': 1,

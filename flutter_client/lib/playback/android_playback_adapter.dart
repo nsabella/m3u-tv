@@ -395,6 +395,11 @@ class AndroidPlaybackAdapter
       audioTracks: event.audioTracks,
       subtitleTracks: event.subtitleTracks,
       videoAspectRatio: event.videoAspectRatio,
+      // FORK: quality badges
+      videoWidth: event.videoWidth,
+      videoHeight: event.videoHeight,
+      videoFps: event.videoFps,
+      audioChannelCount: event.audioChannelCount,
     );
     if (event.hasSelectedAudioTrackId) {
       nextState = nextState.copyWith(
@@ -627,6 +632,11 @@ class AndroidMedia3Event {
     this.duration,
     this.textureId,
     this.videoAspectRatio,
+    // FORK: quality badges
+    this.videoWidth,
+    this.videoHeight,
+    this.videoFps,
+    this.audioChannelCount,
     this.audioTracks,
     this.subtitleTracks,
     this.selectedAudioTrackId,
@@ -661,6 +671,12 @@ class AndroidMedia3Event {
         width: map['videoWidth'] ?? map['width'],
         height: map['videoHeight'] ?? map['height'],
       ),
+      // FORK: quality badges — raw detection values alongside the aspect
+      // ratio, so overlays can render tier/fps/audio-layout chips.
+      videoWidth: (map['videoWidth'] as num?)?.toInt(),
+      videoHeight: (map['videoHeight'] as num?)?.toInt(),
+      videoFps: (map['videoFps'] as num?)?.toDouble(),
+      audioChannelCount: (map['audioChannelCount'] as num?)?.toInt(),
       audioTracks: _tracksFromMap(map['audioTracks']),
       subtitleTracks: _tracksFromMap(map['subtitleTracks']),
       selectedAudioTrackId: map['selectedAudioTrackId'] as String?,
@@ -680,6 +696,11 @@ class AndroidMedia3Event {
   final Duration? duration;
   final int? textureId;
   final double? videoAspectRatio;
+  // FORK: quality badges
+  final int? videoWidth;
+  final int? videoHeight;
+  final double? videoFps;
+  final int? audioChannelCount;
   final List<PlaybackTrack>? audioTracks;
   final List<PlaybackTrack>? subtitleTracks;
   final String? selectedAudioTrackId;

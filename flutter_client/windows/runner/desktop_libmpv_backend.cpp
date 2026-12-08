@@ -278,6 +278,11 @@ struct EventSnapshot {
   bool buffering = false;
   bool eof = false;
   double video_aspect_ratio = 0.0;
+  // FORK: quality badges — raw detection values for the Dart overlays.
+  double video_width = 0.0;
+  double video_height = 0.0;
+  double video_fps = 0.0;
+  int audio_channel_count = 0;
   double speed = 0.0;
   std::string aid;
   std::string sid;
@@ -358,6 +363,11 @@ class EventSinkState {
         {flutter::EncodableValue("buffering"), flutter::EncodableValue(snapshot.buffering)},
         {flutter::EncodableValue("eof"), flutter::EncodableValue(snapshot.eof)},
         {flutter::EncodableValue("videoAspectRatio"), flutter::EncodableValue(snapshot.video_aspect_ratio)},
+        // FORK: quality badges
+        {flutter::EncodableValue("videoWidth"), flutter::EncodableValue(snapshot.video_width)},
+        {flutter::EncodableValue("videoHeight"), flutter::EncodableValue(snapshot.video_height)},
+        {flutter::EncodableValue("videoFps"), flutter::EncodableValue(snapshot.video_fps)},
+        {flutter::EncodableValue("audioChannelCount"), flutter::EncodableValue(snapshot.audio_channel_count)},
         {flutter::EncodableValue("speed"), flutter::EncodableValue(snapshot.speed)},
         {flutter::EncodableValue("recoverable"), flutter::EncodableValue(snapshot.recoverable)},
     };
@@ -1568,6 +1578,14 @@ void PlayerInstance::ReadSnapshotProperties(EventSnapshot* snapshot) {
     double width = 0.0;
     double height = 0.0;
     if (DoubleProperty(this, "dwidth", &width) && DoubleProperty(this, "dheight", &height) && height > 0.0) snapshot->video_aspect_ratio = width / height;
+  }
+  // FORK: quality badges
+  DoubleProperty(this, "dwidth", &snapshot->video_width);
+  DoubleProperty(this, "dheight", &snapshot->video_height);
+  DoubleProperty(this, "container-fps", &snapshot->video_fps);
+  double audio_channels = 0.0;
+  if (DoubleProperty(this, "audio-params/channel-count", &audio_channels)) {
+    snapshot->audio_channel_count = static_cast<int>(audio_channels);
   }
   snapshot->has_aid = StringProperty(this, "aid", &snapshot->aid);
   snapshot->has_sid = StringProperty(this, "sid", &snapshot->sid);

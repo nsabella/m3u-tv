@@ -17,6 +17,7 @@ import 'package:m3u_tv/features/player/player_shortcuts.dart';
 import 'package:m3u_tv/features/player/player_skip_prompts.dart';
 import 'package:m3u_tv/features/player/player_skip_segments.dart';
 import 'package:m3u_tv/features/player/player_source_settings.dart';
+import 'package:m3u_tv/features/player/quality_badges.dart'; // FORK: quality badges
 import 'package:m3u_tv/features/player/sync_offset_bar.dart';
 import 'package:m3u_tv/features/player/up_next_overlay.dart';
 import 'package:m3u_tv/features/player/wakelock_controller.dart';
@@ -243,6 +244,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _isPlaying = false;
   double _videoAspectRatio = 16 / 9;
 
+  // FORK: quality badges — detected stream properties for the overlay chips.
+  int? _videoWidth;
+  int? _videoHeight;
+  double? _videoFps;
+  int? _audioChannelCount;
+
   // Latches on the first `ready`/`playing`/`paused` state for the current source so
   // the bottom controls bar stays hidden while the stream is still loading
   // (its buttons can't do anything yet). Reset on a channel/episode switch.
@@ -464,6 +471,20 @@ class _PlayerScreenState extends State<PlayerScreen>
     return parts.isEmpty ? null : parts.join(' — ');
   }
 
+  /// FORK: quality badges — labels for the overlay's TiviMate-style chips,
+  /// from the stream properties the player has detected. Null values
+  /// collapse into no chip; the row is skipped when nothing is detected.
+  List<String?>? _qualityBadgeLabels() {
+    final resolution = _isLive
+        ? resolutionTier(_videoHeight)
+        : exactResolutionText(_videoWidth, _videoHeight);
+    return <String?>[
+      resolution,
+      fpsText(_videoFps),
+      audioLayoutText(_audioChannelCount),
+    ];
+  }
+
   String? _nowPlayingDescription() {
     return widget.args.metadata['plot'] as String?;
   }
@@ -675,6 +696,11 @@ class _PlayerScreenState extends State<PlayerScreen>
       _hasStartedPlayback = false;
       _awaitingFirstFrame = true;
       _videoAspectRatio = 16 / 9;
+      // FORK: quality badges — reset on stream switch.
+      _videoWidth = null;
+      _videoHeight = null;
+      _videoFps = null;
+      _audioChannelCount = null;
       _audioTracks = const <PlaybackTrack>[];
       _subtitleTracks = const <PlaybackTrack>[];
       _selectedAudioTrackId = null;
@@ -1384,6 +1410,15 @@ class _PlayerScreenState extends State<PlayerScreen>
           state.videoAspectRatio ?? state.source?.videoAspectRatio;
       if (aspectRatio != null) {
         _videoAspectRatio = aspectRatio;
+      }
+
+      // FORK: quality badges — cache the detected stream properties for the
+      // overlay chips.
+      if (state.videoWidth != null) _videoWidth = state.videoWidth;
+      if (state.videoHeight != null) _videoHeight = state.videoHeight;
+      if (state.videoFps != null) _videoFps = state.videoFps;
+      if (state.audioChannelCount != null) {
+        _audioChannelCount = state.audioChannelCount;
       }
 
       if (state.status == PlaybackStatus.ready ||
@@ -3116,6 +3151,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                               nextTitle: _epgData?.next?.displayTitle,
                               channelName: widget.args.title,
                               logoUrl: widget.args.logoUrl,
+                              // FORK: quality badges
+                              qualityBadges: _qualityBadgeLabels(),
                             ),
                           ),
                         ),
@@ -3135,6 +3172,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                               title: _nowPlayingTitle(),
                               subtitle: _nowPlayingSubtitle(context),
                               description: _nowPlayingDescription(),
+                              // FORK: quality badges
+                              qualityBadges: _qualityBadgeLabels(),
                             ),
                           ),
                         ),

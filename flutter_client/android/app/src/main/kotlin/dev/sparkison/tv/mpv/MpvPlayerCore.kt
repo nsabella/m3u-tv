@@ -825,6 +825,17 @@ class MpvPlayerCore(
         runCatching { player.getDouble("video-params/aspect") }.getOrNull()?.let {
             if (it > 0) result["videoAspectRatio"] = it
         }
+        // FORK: quality badges — raw detection values for the Dart overlays.
+        runCatching { player.getInt("video-params/w") }.getOrNull()?.let {
+            if (it > 0) result["videoWidth"] = it
+        }
+        runCatching { player.getInt("video-params/h") }.getOrNull()?.let {
+            if (it > 0) result["videoHeight"] = it
+        }
+        runCatching { player.getDouble("container-fps") }.getOrNull()?.let {
+            if (it > 0) result["videoFps"] = it
+        }
+        selectedAudioChannelCount(player)?.let { result["audioChannelCount"] = it }
         stringProperty(player, "aid")?.let { result["aid"] = it }
         stringProperty(player, "sid")?.let { result["sid"] = it }
 
@@ -842,6 +853,25 @@ class MpvPlayerCore(
     private suspend fun stringProperty(player: MpvPlayer, name: String): String? {
         val value = runCatching { player.getString(name) }.getOrNull() ?: return null
         return if (value.isEmpty() || value == "no") null else value
+    }
+
+    // FORK: quality badges — channel count of the currently selected audio
+    // track, via its demuxer-channel-list entry in track-list. Falls back to
+    // audio-params/channel-count for the active decode.
+    private suspend fun selectedAudioChannelCount(player: MpvPlayer): Int? {
+        runCatching { player.getInt("audio-params/channel-count") }.getOrNull()?.let {
+            if (it > 0) return it
+        }
+        val count = runCatching { player.getInt("track-list/count") }.getOrNull() ?: return null
+        val aid = stringProperty(player, "aid")?.toIntOrNull() ?: return null
+        for (i in 0 until count) {
+            val type = runCatching { player.getString("track-list/$i/type") }.getOrNull()
+            val id = runCatching { player.getInt("track-list/$i/id") }.getOrNull()
+            if (type != "audio" || id != aid) continue
+            val channels = runCatching { player.getInt("track-list/$i/demuxer-channel-count") }.getOrNull()
+            if (channels != null && channels > 0) return channels
+        }
+        return null
     }
 
     private suspend fun trackList(player: MpvPlayer): List<Map<String, Any?>> {

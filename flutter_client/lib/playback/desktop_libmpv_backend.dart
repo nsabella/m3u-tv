@@ -663,6 +663,11 @@ class DesktopLibmpvEvent {
     this.buffering = false,
     this.eof = false,
     this.videoAspectRatio,
+    // FORK: quality badges
+    this.videoWidth,
+    this.videoHeight,
+    this.videoFps,
+    this.audioChannelCount,
     this.speed,
     this.aid,
     this.sid,
@@ -697,6 +702,12 @@ class DesktopLibmpvEvent {
         width: map['videoWidth'] ?? map['width'],
         height: map['videoHeight'] ?? map['height'],
       ),
+      // FORK: quality badges — raw detection values alongside the aspect
+      // ratio, so overlays can render tier/fps/audio-layout chips.
+      videoWidth: (map['videoWidth'] as num?)?.toInt(),
+      videoHeight: (map['videoHeight'] as num?)?.toInt(),
+      videoFps: (map['videoFps'] as num?)?.toDouble(),
+      audioChannelCount: (map['audioChannelCount'] as num?)?.toInt(),
       speed: _asPositiveDouble(map['speed']),
       aid: _selectedTrackId(map['aid']),
       sid: _selectedTrackId(map['sid']),
@@ -724,6 +735,11 @@ class DesktopLibmpvEvent {
   final bool buffering;
   final bool eof;
   final double? videoAspectRatio;
+  // FORK: quality badges
+  final int? videoWidth;
+  final int? videoHeight;
+  final double? videoFps;
+  final int? audioChannelCount;
   final double? speed;
   final String? aid;
   final String? sid;
@@ -816,6 +832,11 @@ class DesktopLibmpvEventReducer {
           position: event.position ?? source.startPosition,
           duration: event.duration,
           videoAspectRatio: event.videoAspectRatio,
+          // FORK: quality badges
+          videoWidth: event.videoWidth,
+          videoHeight: event.videoHeight,
+          videoFps: event.videoFps,
+          audioChannelCount: event.audioChannelCount,
           playbackSpeed: event.speed,
           audioTracks: event.audioTracks ?? const <PlaybackTrack>[],
           subtitleTracks: event.subtitleTracks ?? const <PlaybackTrack>[],
@@ -836,6 +857,11 @@ class DesktopLibmpvEventReducer {
           position: event.position ?? current.position,
           duration: event.duration ?? current.duration,
           videoAspectRatio: event.videoAspectRatio ?? current.videoAspectRatio,
+          // FORK: quality badges
+          videoWidth: event.videoWidth ?? current.videoWidth,
+          videoHeight: event.videoHeight ?? current.videoHeight,
+          videoFps: event.videoFps ?? current.videoFps,
+          audioChannelCount: event.audioChannelCount ?? current.audioChannelCount,
           playbackSpeed: event.speed ?? current.playbackSpeed,
           audioTracks: event.audioTracks ?? current.audioTracks,
           subtitleTracks: event.subtitleTracks ?? current.subtitleTracks,
@@ -854,6 +880,10 @@ class DesktopLibmpvEventReducer {
         return current.copyWith(
           backend: backend,
           videoAspectRatio: event.videoAspectRatio ?? current.videoAspectRatio,
+          // FORK: quality badges
+          videoWidth: event.videoWidth ?? current.videoWidth,
+          videoHeight: event.videoHeight ?? current.videoHeight,
+          videoFps: event.videoFps ?? current.videoFps,
         );
       case DesktopLibmpvEventKind.endFile:
         return current.copyWith(

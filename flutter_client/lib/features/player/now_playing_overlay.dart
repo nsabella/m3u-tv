@@ -1,3 +1,4 @@
+import 'package:m3u_tv/features/player/quality_badges.dart'; // FORK: quality badges
 import 'package:material_ui/material_ui.dart';
 
 /// "Now playing" info overlay for VOD/Series (and AIOStreams on-demand)
@@ -9,6 +10,8 @@ class NowPlayingOverlay extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.description,
+    // FORK: quality badges
+    this.qualityBadges,
     super.key,
   });
 
@@ -23,6 +26,10 @@ class NowPlayingOverlay extends StatelessWidget {
 
   /// Plot/overview text.
   final String? description;
+
+  // FORK: quality badges — labels for the detected resolution/fps/audio
+  // chips (null = no row).
+  final List<String?>? qualityBadges;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +118,11 @@ class NowPlayingOverlay extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
+          ],
+          // FORK: quality badges
+          if (qualityBadges != null) ...[
+            const SizedBox(height: 6),
+            QualityBadgeRow(badges: qualityBadges!),
           ],
         ],
       ),

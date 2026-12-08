@@ -491,6 +491,11 @@ class PlaybackState {
     this.isSubtitleTrackSelectionKnown = false,
     this.playbackSpeed = 1,
     this.videoAspectRatio,
+    // FORK: quality badges — raw stream properties detected by the player.
+    this.videoWidth,
+    this.videoHeight,
+    this.videoFps,
+    this.audioChannelCount,
     this.engine,
   });
 
@@ -507,7 +512,12 @@ class PlaybackState {
       isAudioTrackSelectionKnown = false,
       isSubtitleTrackSelectionKnown = false,
       playbackSpeed = 1,
-      videoAspectRatio = null;
+      videoAspectRatio = null,
+      // FORK: quality badges
+      videoWidth = null,
+      videoHeight = null,
+      videoFps = null,
+      audioChannelCount = null;
 
   final PlaybackBackend backend;
   final PlaybackStatus status;
@@ -522,6 +532,12 @@ class PlaybackState {
   final bool isSubtitleTrackSelectionKnown;
   final double playbackSpeed;
   final double? videoAspectRatio;
+
+  // FORK: quality badges — detected stream properties (null = unknown).
+  final int? videoWidth;
+  final int? videoHeight;
+  final double? videoFps;
+  final int? audioChannelCount;
 
   /// Which engine inside [backend] is playing, for the player diagnostics
   /// (the web backend's hls.js, mpegts.js, Mediabunny or native `<video>`
@@ -542,6 +558,11 @@ class PlaybackState {
     bool? isSubtitleTrackSelectionKnown,
     double? playbackSpeed,
     double? videoAspectRatio,
+    // FORK: quality badges
+    int? videoWidth,
+    int? videoHeight,
+    double? videoFps,
+    int? audioChannelCount,
     Object? engine = _unchanged,
   }) {
     return PlaybackState(
@@ -564,6 +585,11 @@ class PlaybackState {
           isSubtitleTrackSelectionKnown ?? this.isSubtitleTrackSelectionKnown,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       videoAspectRatio: videoAspectRatio ?? this.videoAspectRatio,
+      // FORK: quality badges
+      videoWidth: videoWidth ?? this.videoWidth,
+      videoHeight: videoHeight ?? this.videoHeight,
+      videoFps: videoFps ?? this.videoFps,
+      audioChannelCount: audioChannelCount ?? this.audioChannelCount,
       engine: identical(engine, _unchanged) ? this.engine : engine as String?,
     );
   }

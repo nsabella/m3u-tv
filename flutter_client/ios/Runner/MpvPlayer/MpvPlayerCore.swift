@@ -777,6 +777,23 @@ final class MpvPlayerCore {
     if mpv_get_property(handle, "video-params/aspect", MPV_FORMAT_DOUBLE, &aspect) >= 0, aspect > 0 {
       result["videoAspectRatio"] = aspect
     }
+    // FORK: quality badges — raw detection values for the Dart overlays.
+    var videoWidth: Double = 0
+    if mpv_get_property(handle, "video-params/w", MPV_FORMAT_DOUBLE, &videoWidth) >= 0, videoWidth > 0 {
+      result["videoWidth"] = Int(videoWidth)
+    }
+    var videoHeight: Double = 0
+    if mpv_get_property(handle, "video-params/h", MPV_FORMAT_DOUBLE, &videoHeight) >= 0, videoHeight > 0 {
+      result["videoHeight"] = Int(videoHeight)
+    }
+    var containerFps: Double = 0
+    if mpv_get_property(handle, "container-fps", MPV_FORMAT_DOUBLE, &containerFps) >= 0, containerFps > 0 {
+      result["videoFps"] = containerFps
+    }
+    var audioChannels: Int64 = 0
+    if mpv_get_property(handle, "audio-params/channel-count", MPV_FORMAT_INT64, &audioChannels) >= 0, audioChannels > 0 {
+      result["audioChannelCount"] = Int(audioChannels)
+    }
 
     if let aid = stringProperty(handle, "aid") {
       result["aid"] = aid

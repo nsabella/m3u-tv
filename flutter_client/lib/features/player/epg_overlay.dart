@@ -1,3 +1,4 @@
+import 'package:m3u_tv/features/player/quality_badges.dart'; // FORK: quality badges
 import 'package:m3u_tv/shared/image_quality_scope.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,8 @@ class EpgOverlay extends StatelessWidget {
     this.nextTitle,
     this.channelName,
     this.logoUrl,
+    // FORK: quality badges
+    this.qualityBadges,
     super.key,
   });
 
@@ -31,6 +34,10 @@ class EpgOverlay extends StatelessWidget {
 
   /// Channel logo URL, or null if unavailable.
   final String? logoUrl;
+
+  // FORK: quality badges — labels for the detected resolution/fps/audio
+  // chips (null = no row).
+  final List<String?>? qualityBadges;
 
   @override
   Widget build(BuildContext context) {
@@ -163,6 +170,11 @@ class EpgOverlay extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                  ],
+                  // FORK: quality badges
+                  if (qualityBadges != null) ...[
+                    const SizedBox(height: 4),
+                    QualityBadgeRow(badges: qualityBadges!),
                   ],
                 ],
               ),
