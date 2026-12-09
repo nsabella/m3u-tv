@@ -647,10 +647,10 @@ class Media3PlaybackPlugin(
             positionMs = player.currentPosition,
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 },
             // FORK: quality badges
-            videoWidth = state?.let { detectedVideoWidth(it, player) },
-            videoHeight = state?.let { detectedVideoHeight(it, player) },
-            videoFps = state?.let { detectedVideoFps(player) },
-            audioChannelCount = state?.let { detectedAudioChannelCount(player) },
+            videoWidth = state?.let { detectedVideoWidth(it, it.player) },
+            videoHeight = state?.let { detectedVideoHeight(it, it.player) },
+            videoFps = state?.let { detectedVideoFps(it, it.player) },
+            audioChannelCount = state?.let { detectedAudioChannelCount(it.player) },
             audioTracks = playbackTracks(player.currentTracks, C.TRACK_TYPE_AUDIO),
             subtitleTracks = playbackTracks(player.currentTracks, C.TRACK_TYPE_TEXT),
             selectedAudioTrackId = selectedTrackId(player.currentTracks, C.TRACK_TYPE_AUDIO),
@@ -704,18 +704,20 @@ class Media3PlaybackPlugin(
     // FORK: quality badges — helpers for the detected stream properties
     // attached to each emit. Video dimensions fall back to the cached size
     // for events that fire before the renderer's input format is set.
-    private fun detectedVideoWidth(state: PlayerState, player: Player): Int? =
+    // (ExoPlayer: `videoFormat` is not on the base Player interface.)
+    private fun detectedVideoWidth(state: PlayerState, player: ExoPlayer): Int? =
         (player.videoFormat?.width ?: 0).takeIf { it > 0 }
             ?: state.lastVideoWidth.takeIf { it > 0 }
 
-    private fun detectedVideoHeight(state: PlayerState, player: Player): Int? =
+    private fun detectedVideoHeight(state: PlayerState, player: ExoPlayer): Int? =
         (player.videoFormat?.height ?: 0).takeIf { it > 0 }
             ?: state.lastVideoHeight.takeIf { it > 0 }
 
-    private fun detectedVideoFps(player: Player): Double? =
+    private fun detectedVideoFps(state: PlayerState, player: ExoPlayer): Double? =
         player.videoFormat?.frameRate?.takeIf { it > 0f }?.toDouble()
+            ?: state.lastVideoFps.takeIf { it > 0f }?.toDouble()
 
-    private fun detectedAudioChannelCount(player: Player, tracks: Tracks? = null): Int? =
+    private fun detectedAudioChannelCount(player: ExoPlayer, tracks: Tracks? = null): Int? =
         (tracks ?: player.currentTracks)
             .let { selectedAudioFormat(it) }
             ?.channelCount
@@ -754,6 +756,18 @@ class Media3PlaybackPlugin(
         frameRateManager.applyForFrameRate(fps.toDouble(), source)
     }
 
+    // FORK: quality badges — the FrameRateProbe's result: cache the detected
+    // fps for the overlay badge (independent of refresh-rate matching) and
+    // report it to Dart, then let the Auto Frame Rate path act on it.
+    private fun fpsDetected(playerId: String, state: PlayerState, player: ExoPlayer, fps: Float, source: String) {
+        if (fps <= 0f) return
+        if (state.lastVideoFps != fps) {
+            state.lastVideoFps = fps
+            emitTrackSnapshot(playerId, player)
+        }
+        applyFrameRate(state, fps, source)
+    }
+
     /**
      * Auto Frame Rate's rate for streams whose container doesn't declare one
      * (issue #314; see [FrameRateEstimator] for which), measured from the
@@ -778,13 +792,13 @@ class Media3PlaybackPlugin(
         ) {
             if (finished) return
             if (format.frameRate > 0f) {
-                finish { state -> applyFrameRate(state, format.frameRate, "container") }
+                finish { state -> fpsDetected(playerId, state, player, format.frameRate, "container") }
                 return
             }
             when (val result = estimator.addFrame(presentationTimeUs)) {
                 FrameRateEstimator.Result.Pending -> Unit
                 is FrameRateEstimator.Result.Measured -> finish { state ->
-                    applyFrameRate(state, result.fps.toFloat(), "measured over ${result.frames} frames / ${result.spanUs / 1000}ms")
+                    fpsDetected(playerId, state, player, result.fps.toFloat(), "measured over ${result.frames} frames / ${result.spanUs / 1000}ms")
                 }
                 FrameRateEstimator.Result.Unstable -> finish {
                     frameRateManager.log("ExoPlayer: frame timestamps never settled into a steady rate, not matching")
@@ -930,7 +944,7 @@ class Media3PlaybackPlugin(
                         // FORK: quality badges
                         videoWidth = detectedVideoWidth(state, player),
                         videoHeight = detectedVideoHeight(state, player),
-                        videoFps = detectedVideoFps(player),
+                        videoFps = detectedVideoFps(state, player),
                         audioChannelCount = detectedAudioChannelCount(player),
                     )
                 }
@@ -947,6 +961,14 @@ class Media3PlaybackPlugin(
             // the first onTracksChanged lands. Unset (<= 0) for most
             // containers -- FrameRateProbe measures those instead.
             selectedVideoFormat(tracks)?.let { applyFrameRate(state, it.frameRate, "container") }
+
+            // FORK: quality badges — measure the fps even when display
+            // refresh-rate matching is off, so the badge isn't missing on
+            // streams whose container doesn't declare a rate. The probe
+            // replaces any pending one (set semantics) and detaches itself.
+            if ((player.videoFormat?.frameRate ?: 0f) <= 0f) {
+                player.setVideoFrameMetadataListener(FrameRateProbe(playerId, player))
+            }
         }
 
         override fun onCues(cueGroup: CueGroup) {
@@ -1044,6 +1066,9 @@ class Media3PlaybackPlugin(
         var retriedHlsAsProgressive: Boolean = false,
         var lastVideoWidth: Int = 0,
         var lastVideoHeight: Int = 0,
+        // FORK: quality badges — measured fps (FrameRateProbe), for streams
+        // whose container doesn't declare a frame rate.
+        var lastVideoFps: Float = 0f,
         val matchDisplayRefreshRate: Boolean = false,
         var allowDisplayModeChanges: Boolean = true,
         var lastAppliedFps: Float = 0f,
