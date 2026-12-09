@@ -20,6 +20,7 @@ import 'package:m3u_tv/features/carplay/carplay_controller.dart';
 import 'package:m3u_tv/features/dvr/dvr_recordings_screen.dart';
 import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/home/home_screen.dart';
+import 'package:m3u_tv/features/live_tv/guide_reselect.dart'; // FORK
 import 'package:m3u_tv/features/live_tv/live_tv_screen.dart';
 import 'package:m3u_tv/features/notifications/notifications_screen.dart';
 import 'package:m3u_tv/features/player/player_screen.dart';
@@ -1093,6 +1094,11 @@ class AppShellState extends ConsumerState<AppShell>
 
   void _openPlayerDirect(PlayerArgs rawArgs) {
     ref.read(playerOverlayActiveProvider.notifier).state = true;
+    // FORK: VOD/series is not guide-reselectable content - drop whatever
+    // live/catchup channel the player played before this open.
+    if (rawArgs.type != 'live' && rawArgs.type != 'catchup') {
+      ref.read(playerNowPlayingProvider.notifier).state = null;
+    }
     final args = _applyProxyPlayback(rawArgs);
     unawaited(_systemUiPolicy.applyPlayer());
 
@@ -1541,7 +1547,24 @@ class AppShellState extends ConsumerState<AppShell>
 
   void _openChannel(Channel channel) {
     _playerLiveChannel = channel;
+    _publishNowPlaying(channel);
     unawaited(_openPlayer(context, PlayerArgs.liveChannel(channel)));
+  }
+
+  // FORK: publish what the player is playing for the guide's re-selection
+  // on close (see features/live_tv/guide_reselect.dart). Deliberately not
+  // cleared when the player closes - every open overwrites it, so the
+  // close handler always sees the player's last live/catchup content.
+  void _publishNowPlaying(
+    Channel channel, {
+    DateTime? programStart,
+    DateTime? programEnd,
+  }) {
+    ref.read(playerNowPlayingProvider.notifier).state = PlayerNowPlaying(
+      channel: channel,
+      programStart: programStart,
+      programEnd: programEnd,
+    );
   }
 
   /// Opens the EPG preview's playing channel full screen on the preview's
@@ -1563,6 +1586,7 @@ class AppShellState extends ConsumerState<AppShell>
     _playerSurfaceKey = lease.surfaceKey;
     _playerLeaseAdoptBack = adoptBack;
     _playerLiveChannel = lease.channel;
+    _publishNowPlaying(lease.channel); // FORK: guide re-selection
     unawaited(lease.orchestrator.setAllowDisplayModeChanges(true));
     _openPlayerDirect(PlayerArgs.liveChannel(lease.channel));
   }
@@ -1720,6 +1744,13 @@ class AppShellState extends ConsumerState<AppShell>
         ? const Duration(minutes: 1)
         : clampedDuration;
     final replayEnd = program.start.add(duration);
+    // FORK: the guide re-selects this programme's slot when the player
+    // closes, so publish the channel and the time being watched.
+    _publishNowPlaying(
+      channel,
+      programStart: program.start,
+      programEnd: replayEnd,
+    );
     final streamUrl = _appState.xtreamService.getCatchupStreamUrl(
       channel.id,
       program.start,

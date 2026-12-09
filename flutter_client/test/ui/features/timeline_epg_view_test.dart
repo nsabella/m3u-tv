@@ -1949,6 +1949,102 @@ void main() {
         findsNothing,
       );
     });
+
+    group('FORK: revealChannelProgram re-selects the watched channel', () {
+      final now = DateTime(2026, 7, 31, 12);
+      final liveProgram = EpgProgram(
+        channelId: 'bbc.one',
+        title: 'Evening News',
+        description: 'x',
+        start: now.subtract(const Duration(minutes: 15)),
+        end: now.add(const Duration(minutes: 15)),
+      );
+      final pastProgram = EpgProgram(
+        channelId: 'bbc.one',
+        title: 'Morning Show',
+        description: 'x',
+        start: now.subtract(const Duration(hours: 2)),
+        end: now.subtract(const Duration(hours: 1)),
+      );
+
+      Future<void> focusGuide(WidgetTester tester) async {
+        final grid = find.byWidgetPredicate(
+          (widget) =>
+              widget is DpadFocusable && widget.debugLabel == 'epg-guide',
+        );
+        tester.widget<DpadFocusable>(grid).focusNode!.requestFocus();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('live: cursor lands on the row and picks the airing slot', (
+        tester,
+      ) async {
+        final key = GlobalKey<TimelineEpgViewState>();
+        final selected = <Channel>[];
+        await pumpGuide(
+          tester,
+          channels: [bbcOne],
+          clock: () => now,
+          epgService: EpgService(clock: () => now)..loadPrograms([liveProgram]),
+          onChannelSelect: selected.add,
+          guideKey: key,
+        );
+        await focusGuide(tester);
+
+        key.currentState!.revealChannelProgram(0);
+        await tester.pumpAndSettle();
+
+        expect(cursorOn(programCell(liveProgram)), isTrue);
+        await press(tester, LogicalKeyboardKey.select);
+        expect(selected, [bbcOne]);
+      });
+
+      testWidgets('catchup: cursor picks the programme airing at the time', (
+        tester,
+      ) async {
+        final key = GlobalKey<TimelineEpgViewState>();
+        final replayed = <EpgProgram>[];
+        await pumpGuide(
+          tester,
+          channels: [bbcOne],
+          clock: () => now,
+          epgService: EpgService(
+            clock: () => now,
+          )..loadPrograms([pastProgram, liveProgram]),
+          onCatchupProgramSelect: (_, program) => replayed.add(program),
+          guideKey: key,
+        );
+        await focusGuide(tester);
+
+        key.currentState!.revealChannelProgram(
+          0,
+          at: pastProgram.start.add(const Duration(minutes: 30)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(cursorOn(programCell(pastProgram)), isTrue);
+        await press(tester, LogicalKeyboardKey.select);
+        expect(replayed, [pastProgram]);
+      });
+
+      testWidgets('a row past the end of the list is a no-op', (tester) async {
+        final key = GlobalKey<TimelineEpgViewState>();
+        final selected = <Channel>[];
+        await pumpGuide(
+          tester,
+          channels: [bbcOne],
+          clock: () => now,
+          epgService: EpgService(clock: () => now)..loadPrograms([liveProgram]),
+          onChannelSelect: selected.add,
+          guideKey: key,
+        );
+
+        key.currentState!.revealChannelProgram(5);
+        await tester.pumpAndSettle();
+
+        expect(cursorOn(programCell(liveProgram)), isFalse);
+      });
+    });
   });
 }
 

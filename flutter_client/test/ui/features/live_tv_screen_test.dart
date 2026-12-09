@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:m3u_tv/app/back_hold_gesture.dart';
 import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/epg/timeline_epg_view.dart';
+import 'package:m3u_tv/features/live_tv/guide_reselect.dart';
 import 'package:m3u_tv/features/live_tv/live_tv_screen.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/playback/playback_capabilities.dart';
@@ -988,6 +989,149 @@ void main() {
         expect(handler!.expandPreview(), isFalse);
         expect(handoffs, 0);
         expect(selected, isEmpty);
+      });
+    });
+
+    group('FORK: closing the player re-selects the watched channel', () {
+      final now = DateTime.now();
+
+      late FavoritesService favoritesService;
+      late EpgService epgService;
+      late List<Channel> channels;
+      late Channel espn;
+      final selected = <Channel>[];
+      final replayed = <EpgProgram>[];
+
+      setUp(() {
+        favoritesService = FavoritesService();
+        espn = const Channel(
+          id: 3,
+          name: 'ESPN',
+          streamUrl: 'http://example.com/3.m3u8',
+          epgChannelId: 'espn',
+          categoryId: '12',
+          catchupSupported: true,
+          catchupDays: 7,
+        );
+        channels = [
+          testChannels[0],
+          testChannels[1],
+          espn,
+        ];
+        epgService = EpgService()
+          ..loadPrograms([
+            EpgProgram(
+              channelId: 'espn',
+              title: 'Live Game',
+              description: 'x',
+              start: now.subtract(const Duration(minutes: 30)),
+              end: now.add(const Duration(minutes: 30)),
+            ),
+            EpgProgram(
+              channelId: 'espn',
+              title: 'Morning Rerun',
+              description: 'x',
+              start: now.subtract(const Duration(hours: 3)),
+              end: now.subtract(const Duration(hours: 2)),
+            ),
+          ]);
+        selected.clear();
+        replayed.clear();
+      });
+
+      /// Pumps the timeline guide with the player overlay open on [info],
+      /// then closes the overlay like AppShell does (overlay provider
+      /// true -> false) and returns the ProviderContainer.
+      Future<ProviderContainer> pumpAndClosePlayer(
+        WidgetTester tester, {
+        required PlayerNowPlaying info,
+      }) async {
+        await favoritesService.setLastViewMode('epgGrid');
+        await tester.pumpWidget(
+          _TestApp(
+            channels: channels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            onChannelSelect: selected.add,
+            onCatchupProgramSelect: (channel, program) =>
+                replayed.add(program),
+            playerOverlayActive: true,
+            playerNowPlaying: info,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(LiveTvScreen)),
+        );
+        container.read(playerOverlayActiveProvider.notifier).state = false;
+        await tester.pumpAndSettle();
+        return container;
+      }
+
+      Future<void> activateCursor(WidgetTester tester) async {
+        final grid = find.byWidgetPredicate(
+          (widget) =>
+              widget is DpadFocusable && widget.debugLabel == 'epg-guide',
+        );
+        tester.widget<DpadFocusable>(grid).focusNode!.requestFocus();
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('live: switches to the channel group and lands on it', (
+        tester,
+      ) async {
+        await pumpAndClosePlayer(
+          tester,
+          info: PlayerNowPlaying(channel: espn),
+        );
+
+        await activateCursor(tester);
+        expect(selected, [espn]);
+      });
+
+      testWidgets('catchup: lands on the replayed programme slot', (
+        tester,
+      ) async {
+        final start = now.subtract(const Duration(hours: 3));
+        await pumpAndClosePlayer(
+          tester,
+          info: PlayerNowPlaying(
+            channel: espn,
+            programStart: start,
+            programEnd: start.add(const Duration(hours: 1)),
+          ),
+        );
+
+        await activateCursor(tester);
+        expect(selected, isEmpty);
+        expect(replayed.single.title, 'Morning Rerun');
+      });
+
+      testWidgets('list view: nothing is re-selected', (tester) async {
+        await tester.pumpWidget(
+          _TestApp(
+            channels: channels,
+            categories: testCategories,
+            epgService: epgService,
+            onChannelSelect: selected.add,
+            playerOverlayActive: true,
+            playerNowPlaying: PlayerNowPlaying(channel: espn),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(LiveTvScreen)),
+        );
+        container.read(playerOverlayActiveProvider.notifier).state = false;
+        await tester.pumpAndSettle();
+
+        await activateCursor(tester);
+        expect(selected, isEmpty);
+        expect(replayed, isEmpty);
       });
     });
   });
@@ -2330,6 +2474,7 @@ class _TestApp extends StatelessWidget {
     this.onPreviewHandoff,
     this.onHoldBackPreviewReady,
     this.playerOverlayActive = false,
+    this.playerNowPlaying,
   });
 
   final List<Channel> channels;
@@ -2355,6 +2500,10 @@ class _TestApp extends StatelessWidget {
   final ValueChanged<EpgHoldBackHandler>? onHoldBackPreviewReady;
   final bool playerOverlayActive;
 
+  /// FORK: what the (closed) full-screen player last played, for the
+  /// guide's re-selection tests.
+  final PlayerNowPlaying? playerNowPlaying;
+
   @override
   Widget build(BuildContext context) {
     final fontSize = this.fontSize;
@@ -2379,6 +2528,7 @@ class _TestApp extends StatelessWidget {
           (_) => previewPlayerFactory,
         ),
         playerOverlayActiveProvider.overrideWith((_) => playerOverlayActive),
+        playerNowPlayingProvider.overrideWith((_) => playerNowPlaying),
         // The hold-Back tests run _syncPreviewPlayer with a view settings
         // service, which reads the proxy-rewrite hook before the (faked)
         // controller factory; this app-state has no AppStateController.

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:m3u_tv/app/floating_player_host.dart';
 import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/epg/epg_recording_index.dart';
+import 'package:m3u_tv/features/live_tv/guide_reselect.dart';
 import 'package:m3u_tv/features/multiview/multiview_controller.dart';
 import 'package:m3u_tv/playback/editor_stream_session_gateway.dart';
 import 'package:m3u_tv/playback/playback_orchestrator.dart';
@@ -290,6 +291,13 @@ final categoryOpenRequestProvider = StateProvider<CategoryOpenRequest?>(
 // Multiview: standalone session state, not backed by AppStateController (it
 // tracks an in-memory grid selection, not fetched domain data).
 // ---------------------------------------------------------------------------
+
+// FORK: see features/live_tv/guide_reselect.dart. What the full-screen
+// player is (was most recently) playing, so the guide can re-select it when
+// the player closes.
+final playerNowPlayingProvider = StateProvider<PlayerNowPlaying?>((ref) {
+  return null;
+});
 
 // Whether AppShell's single-player overlay (the normal full-screen
 // PlayerScreen) is currently showing - set by AppShell around

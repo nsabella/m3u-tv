@@ -9,6 +9,7 @@ import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/epg/epg_recording_index.dart';
 import 'package:m3u_tv/features/epg/timeline_epg_view.dart';
 import 'package:m3u_tv/features/live_tv/catchup_shows_dialog.dart';
+import 'package:m3u_tv/features/live_tv/guide_reselect.dart'; // FORK
 import 'package:m3u_tv/features/multiview/multiview_controller.dart';
 import 'package:m3u_tv/features/multiview/multiview_manage_dialog.dart';
 import 'package:m3u_tv/features/multiview/multiview_screen.dart';
@@ -249,6 +250,11 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
   final GlobalKey<MediaCategoryNavState> _navKey =
       GlobalKey<MediaCategoryNavState>();
 
+  // FORK: a player close that couldn't re-select its channel in the guide
+  // yet (catalog page still loading after a category switch) retries from
+  // _onWindowChanged once the rows arrive.
+  PlayerNowPlaying? _pendingGuideReveal;
+
   // Lets LiveTvScreen reach the guide's cursor-aware focusChannelColumn /
   // handleBack directly (see _handleBackFromEpg and the nav strip's
   // onGridEdgeEnter below) instead of a plain FocusScopeNode.requestFocus(),
@@ -458,19 +464,82 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
 
   void _onPlayerOverlayChanged(bool? wasActive, bool isActive) {
     if (wasActive != true || isActive) return;
+    // FORK: read what the player was playing before anything below resets
+    // preview state; the guide re-selects it further down.
+    final nowPlaying = ref.read(playerNowPlayingProvider);
     final channel = _resumePreviewChannel;
     final player = _previewPlayer;
     // A player handed back has already been adopted; one that wasn't is
     // gone, and the preview may play again.
     player?.forgetLent();
     _resumePreviewChannel = null;
-    if (channel == null ||
-        player == null ||
+    if (channel != null &&
+        player != null &&
+        _viewMode == _ViewMode.epgGrid &&
+        _isTabVisible) {
+      unawaited(player.play(channel));
+    }
+    unawaited(_revealNowPlayingInGuide(nowPlaying));
+  }
+
+  /// FORK: after the full-screen player closes, put the guide's cursor on
+  /// the channel that was playing - and on the replayed programme's slot
+  /// for catchup - so Back always lands on what you were watching. When the
+  /// channel isn't in the visible category, the guide switches to that
+  /// channel's group first. No-op unless the timeline is showing.
+  Future<void> _revealNowPlayingInGuide(PlayerNowPlaying? info) async {
+    if (info == null ||
+        !mounted ||
+        _viewMode != _ViewMode.epgGrid ||
+        !_isTabVisible ||
+        // A show search has replaced the guide; switching categories under
+        // it would be surprising.
+        _appliedQuery.isNotEmpty) {
+      return;
+    }
+    final residentRow = _window.indexWhere((row) => row.id == info.channel.id);
+    if (residentRow != null) {
+      _timelineEpgViewKey.currentState?.revealChannelProgram(
+        residentRow,
+        at: info.programStart,
+      );
+      return;
+    }
+    final category = categoryForChannel(
+      info.channel,
+      ref.read(liveCategoriesProvider),
+    );
+    if (category != null && _selectedCategory != category.id) {
+      _selectCategory(category.id);
+    } else if (_selectedCategory == _favoritesCategoryId) {
+      // The Favorites slice has no group to switch to and the channel is
+      // not in it; leave the guide as the user left it.
+      return;
+    }
+    // The channel's row may sit beyond the loaded pages: compute it from
+    // the slice's full id order (the same query the window runs), then
+    // reveal directly - revealChannelProgram asks the window to load that
+    // row's page.
+    final generation = _windowGeneration;
+    final ids = await _windowQuery.idsInOrder(_repo);
+    if (!mounted ||
+        generation != _windowGeneration ||
         _viewMode != _ViewMode.epgGrid ||
         !_isTabVisible) {
       return;
     }
-    unawaited(player.play(channel));
+    final targetRow = ids.indexOf(info.channel.id);
+    if (targetRow < 0) return;
+    if (targetRow >= _window.totalCount) {
+      // The reconfigured window hasn't published its count yet; retry from
+      // _onWindowChanged when it lands.
+      _pendingGuideReveal = info;
+      return;
+    }
+    _timelineEpgViewKey.currentState?.revealChannelProgram(
+      targetRow,
+      at: info.programStart,
+    );
   }
 
   void _onShowSearchChanged() {
@@ -737,6 +806,14 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
   /// Hands the views a fresh [ChannelRows] snapshot (see [WindowChannelRows]).
   void _onWindowChanged() {
     if (!mounted) return;
+    // FORK: retry a player-close re-selection the moment the rows it needs
+    // can exist (cleared first so a channel that never resolves ends the
+    // retry loop instead of spinning on every window notification).
+    final pending = _pendingGuideReveal;
+    if (pending != null) {
+      _pendingGuideReveal = null;
+      unawaited(_revealNowPlayingInGuide(pending));
+    }
     setState(() {
       _windowRows = WindowChannelRows(
         _window,

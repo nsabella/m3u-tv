@@ -408,6 +408,45 @@ class TimelineEpgViewState extends State<TimelineEpgView> {
     _scheduleRevalidate();
   }
 
+  // FORK: put the cursor on [row] and select the programme airing at [at]
+  // ("now" when null). Used when returning from the full-screen player so
+  // the guide shows what was being watched (see LiveTvScreen's
+  // _revealNowPlayingInGuide). The row's catalog page may still be loading;
+  // regular revalidation resolves the programme once it lands.
+  void revealChannelProgram(int row, {DateTime? at}) {
+    if (row < 0 || row >= widget.channels.length) return;
+    widget.channels.ensureLoaded(row, 1);
+    final now = widget.clock();
+    // Aim the cursor at the moment being watched: "now" for live, the
+    // replayed programme's start for catchup - clamped into the guide's
+    // reachable day range, and onto its day (switching days when the
+    // watched moment is outside the currently shown one).
+    var moment = at ?? now;
+    final today = _dateOnly(now);
+    final earliest = _offsetDate(today, -_maxCatchupDays);
+    if (_dateOnly(moment).isBefore(earliest)) moment = earliest;
+    if (_dateOnly(moment).isBefore(_selectedDate) ||
+        _dateOnly(moment).isAfter(_selectedDate)) {
+      _selectDate(_dateOnly(moment));
+    }
+    _anchor = moment.isBefore(_windowStart)
+        ? _windowStart
+        : moment.isAfter(_windowEnd)
+        ? _windowEnd
+        : moment;
+    _setCursor(
+      _cursor.value.copyWith(row: row, onChannel: false, clearProgram: true),
+    );
+    _scheduleRevalidate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _revalidateCursor();
+      _revealRow(row);
+      final program = _cursor.value.program;
+      if (program != null) _revealProgram(program);
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Window / dates
   // ---------------------------------------------------------------------------
