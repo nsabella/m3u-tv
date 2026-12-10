@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dpad/dpad.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1045,15 +1046,17 @@ void main() {
       Future<ProviderContainer> pumpAndClosePlayer(
         WidgetTester tester, {
         required PlayerNowPlaying info,
+        List<Channel>? channelList,
+        EpgService? epg,
       }) async {
         await favoritesService.setLastViewMode('epgGrid');
         await tester.pumpWidget(
           _TestApp(
-            channels: channels,
+            channels: channelList ?? channels,
             categories: testCategories,
             favoritesService: favoritesService,
             viewSettingsService: ViewSettingsService(memory: {}),
-            epgService: epgService,
+            epgService: epg ?? epgService,
             onChannelSelect: selected.add,
             onCatchupProgramSelect: (channel, program) =>
                 replayed.add(program),
@@ -1090,7 +1093,8 @@ void main() {
         );
 
         await activateCursor(tester);
-        expect(selected, [espn]);
+        // Channels come back from the catalog, so compare by id.
+        expect([for (final c in selected) c.id], [espn.id]);
       });
 
       testWidgets('catchup: lands on the replayed programme slot', (
@@ -1129,8 +1133,61 @@ void main() {
         container.read(playerOverlayActiveProvider.notifier).state = false;
         await tester.pumpAndSettle();
 
-        await activateCursor(tester);
+        // No timeline is showing, so there is nothing to re-select - and
+        // no category switch either (News was never left).
         expect(selected, isEmpty);
+        expect(replayed, isEmpty);
+      });
+
+      testWidgets('favorited channel lands on the Favorites tab', (
+        tester,
+      ) async {
+        // Favorites are the Go-To Channels copies: browsing another group
+        // must still jump back to Favorites, not the source group. The
+        // service is created in setUp, outside this test's fake-async
+        // zone, so its SerialQueue chain needs a real event-loop turn.
+        await tester.runAsync(() => favoritesService.toggle(espn.id));
+        await favoritesService.setLastCategory('10'); // News
+        await pumpAndClosePlayer(
+          tester,
+          info: PlayerNowPlaying(channel: espn),
+        );
+
+        await activateCursor(tester);
+        // Channels come back from the catalog, so compare by id.
+        expect([for (final c in selected) c.id], [espn.id]);
+      });
+
+      testWidgets('a group with no tab falls back to All Channels', (
+        tester,
+      ) async {
+        const stranger = Channel(
+          id: 9,
+          name: 'Stranger FM',
+          streamUrl: 'http://example.com/9.m3u8',
+          epgChannelId: 'stranger',
+          categoryId: '99', // no tab exists for this group
+        );
+        final epg = EpgService()
+          ..loadPrograms([
+            EpgProgram(
+              channelId: 'stranger',
+              title: 'Live Game',
+              description: 'x',
+              start: now.subtract(const Duration(minutes: 30)),
+              end: now.add(const Duration(minutes: 30)),
+            ),
+          ]);
+        await favoritesService.setLastCategory('10'); // News
+        await pumpAndClosePlayer(
+          tester,
+          channelList: [...channels, stranger],
+          epg: epg,
+          info: const PlayerNowPlaying(channel: stranger),
+        );
+
+        await activateCursor(tester);
+        expect([for (final c in selected) c.id], [stranger.id]);
         expect(replayed, isEmpty);
       });
     });
@@ -2464,6 +2521,7 @@ class _TestApp extends StatelessWidget {
     this.epgService,
     this.onChannelSelect,
     this.onChannelContextChanged,
+    this.onCatchupProgramSelect,
     this.onScheduleProgram,
     this.dvrRecordings = const [],
     this.useSidebarLayout = true,
@@ -2486,6 +2544,7 @@ class _TestApp extends StatelessWidget {
   final EpgService? epgService;
   final void Function(Channel)? onChannelSelect;
   final void Function(List<Channel>)? onChannelContextChanged;
+  final CatchupProgramSelect? onCatchupProgramSelect;
   final void Function(Channel, EpgProgram)? onScheduleProgram;
   final List<DvrRecording> dvrRecordings;
   final bool useSidebarLayout;
@@ -2563,6 +2622,7 @@ class _TestApp extends StatelessWidget {
                   onChannelContextChanged!,
                 ),
           onScheduleProgram: onScheduleProgram,
+          onCatchupProgramSelect: onCatchupProgramSelect,
           onSearchShows: onSearchShows,
           onShowSelect: onShowSelect,
           onPreviewHandoff: onPreviewHandoff,

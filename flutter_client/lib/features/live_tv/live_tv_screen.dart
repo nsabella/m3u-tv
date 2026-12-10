@@ -304,7 +304,7 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
     _selectCategory(categoryId);
   }
 
-  void _selectCategory(String id) {
+  void _selectCategory(String? id) {
     setState(() => _selectedCategory = id);
     _reconfigureWindow();
     // The list/grid views reset via the ValueKey below, but
@@ -497,24 +497,33 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
         _appliedQuery.isNotEmpty) {
       return;
     }
-    final residentRow = _window.indexWhere((row) => row.id == info.channel.id);
-    if (residentRow != null) {
-      _timelineEpgViewKey.currentState?.revealChannelProgram(
-        residentRow,
-        at: info.programStart,
+    // FORK: favorites are copies from a hidden source group ("Go-To
+    // Channels"), so a favorited channel always lands on the Favorites tab
+    // rather than its (hidden) group. For the rest: stay put when the
+    // channel's row is already loaded in the visible slice, otherwise
+    // prefer the channel's own group tab, falling back to All Channels
+    // when it has none - that slice always contains the channel.
+    final isFavorite = _favoriteIds.contains(info.channel.id);
+    if (!isFavorite) {
+      final residentRow = _window.indexWhere(
+        (row) => row.id == info.channel.id,
       );
-      return;
+      if (residentRow != null) {
+        _timelineEpgViewKey.currentState?.revealChannelProgram(
+          residentRow,
+          at: info.programStart,
+        );
+        return;
+      }
     }
-    final category = categoryForChannel(
-      info.channel,
-      ref.read(liveCategoriesProvider),
-    );
-    if (category != null && _selectedCategory != category.id) {
-      _selectCategory(category.id);
-    } else if (_selectedCategory == _favoritesCategoryId) {
-      // The Favorites slice has no group to switch to and the channel is
-      // not in it; leave the guide as the user left it.
-      return;
+    final targetCategory = isFavorite
+        ? _favoritesCategoryId
+        : categoryForChannel(
+            info.channel,
+            ref.read(liveCategoriesProvider),
+          )?.id;
+    if (_selectedCategory != targetCategory) {
+      _selectCategory(targetCategory);
     }
     // The channel's row may sit beyond the loaded pages: compute it from
     // the slice's full id order (the same query the window runs), then
@@ -530,16 +539,22 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
     }
     final targetRow = ids.indexOf(info.channel.id);
     if (targetRow < 0) return;
-    if (targetRow >= _window.totalCount) {
-      // The reconfigured window hasn't published its count yet; retry from
-      // _onWindowChanged when it lands.
-      _pendingGuideReveal = info;
-      return;
-    }
-    _timelineEpgViewKey.currentState?.revealChannelProgram(
-      targetRow,
-      at: info.programStart,
-    );
+    // Reveal after the timeline has rebuilt with the current snapshot:
+    // [_windowRows] is assigned in setState, but the guide's
+    // widget.channels only sees it on the next build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _viewMode != _ViewMode.epgGrid) return;
+      if (targetRow >= _windowRows.length) {
+        // Snapshot still short (another reconfigure is in flight); retry
+        // from _onWindowChanged when it lands.
+        _pendingGuideReveal = info;
+        return;
+      }
+      _timelineEpgViewKey.currentState?.revealChannelProgram(
+        targetRow,
+        at: info.programStart,
+      );
+    });
   }
 
   void _onShowSearchChanged() {
@@ -806,20 +821,24 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
   /// Hands the views a fresh [ChannelRows] snapshot (see [WindowChannelRows]).
   void _onWindowChanged() {
     if (!mounted) return;
-    // FORK: retry a player-close re-selection the moment the rows it needs
-    // can exist (cleared first so a channel that never resolves ends the
-    // retry loop instead of spinning on every window notification).
-    final pending = _pendingGuideReveal;
-    if (pending != null) {
-      _pendingGuideReveal = null;
-      unawaited(_revealNowPlayingInGuide(pending));
-    }
     setState(() {
       _windowRows = WindowChannelRows(
         _window,
         maxCatchupDays: _windowMaxCatchupDays,
       );
     });
+    // FORK: retry a player-close re-selection once the new snapshot has
+    // actually reached the timeline (post-frame, so widget.channels is the
+    // fresh one). Cleared first so a channel that never resolves ends the
+    // retry loop instead of spinning on every window notification.
+    final pending = _pendingGuideReveal;
+    if (pending != null) {
+      _pendingGuideReveal = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_revealNowPlayingInGuide(pending));
+      });
+    }
   }
 
   /// A catalog refresh landed: re-read the slice in place.
