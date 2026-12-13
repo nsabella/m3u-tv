@@ -31,7 +31,14 @@ class _GestureHarness {
         deferredBacks++;
         return true;
       },
-      seedShortcutEcho: () => echo,
+      checkBackEcho: () => echo,
+      seedShortcutEcho: () {
+        // Stamps like the shell's _isBackEcho would; the gesture must only
+        // reach it when a press is actually claimed (see the FORK: closed-
+        // gate regression test below).
+        seeded = true;
+        return echo;
+      },
     );
   }
 
@@ -42,6 +49,10 @@ class _GestureHarness {
   /// Whether the shell's echo guard reports this key-down as the echo of a
   /// press the platform path already handled.
   final bool echo;
+
+  /// Set when the gesture stamps the echo guard (claim/short-release
+  /// paths only - never on an unclaimed key-down).
+  bool seeded = false;
 
   /// Short threshold so the timer tests use real (fast) delays - the
   /// machine code is identical at any threshold.
@@ -165,4 +176,35 @@ void main() {
     expect(h.deferredBacks, 0);
     h.gesture.dispose();
   });
+  group('FORK: an unclaimed key-down must not stamp the echo guard', () {
+    // Regression: _startPress used to probe the (stamping) echo guard
+    // before the gate, so a goBack key-down with the gate closed - e.g. a
+    // dialog open over the guide - stamped the guard; the platform
+    // popRoute that followed ~180ms later was then dropped as its echo and
+    // Back did nothing at all while the dialog was open.
+    test('closed gate: key-down ignored, guard unstamped', () {
+      final h = _GestureHarness(canStart: false);
+      expect(h.gesture.handleKey(_backDown), KeyEventResult.ignored);
+      expect(h.seeded, isFalse);
+      expect(h.deferredBacks, 0);
+      expect(h.holdFires, 0);
+    });
+
+    test('open gate: claiming stamps the guard', () {
+      final h = _GestureHarness();
+      expect(h.gesture.handleKey(_backDown), KeyEventResult.handled);
+      expect(h.seeded, isTrue);
+      h.gesture.dispose();
+    });
+
+    test('echo of a platform-handled back drops before the gate, unstamped',
+        () {
+      final h = _GestureHarness(echo: true);
+      expect(h.gesture.handleKey(_backDown), KeyEventResult.handled);
+      expect(h.seeded, isFalse);
+      expect(h.deferredBacks, 0);
+      expect(h.holdFires, 0);
+    });
+  });
+
 }

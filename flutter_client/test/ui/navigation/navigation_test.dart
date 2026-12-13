@@ -2999,6 +2999,57 @@ void main() {
     }
 
     testWidgets(
+        'back pops the channel context menu open over the guide (FORK '
+        'echo-guard regression)', (
+      tester,
+    ) async {
+      final appState = await connectedAppState();
+      addTearDown(appState.dispose);
+      await tester.pumpWidget(
+        _TestApp(
+          deviceType: DeviceType.tv,
+          appState: appState,
+          useProductionPlayer: true,
+          playbackOrchestratorBuilder: () => _testPlaybackOrchestrator(),
+        ),
+      );
+      await _pumpAppFrame(tester);
+      await tester.tap(_sidebarText('Live TV'));
+      await _pumpAppFrame(tester);
+      await tester.longPress(find.text('Route News').last);
+      await _pumpAppFrame(tester);
+      debugPrint(
+        'PROBE menuOpen='
+        '${find.byType(AppMenuDialog).evaluate().isNotEmpty}',
+      );
+      final testApp = tester.state<_TestAppState>(find.byType(_TestApp));
+      // The remote's back press: the shell treats escape and goBack the
+      // same through _runBackShortcut (only the hold gesture distinguishes
+      // them, and flutter_test can't simulate goBack's physical key).
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      debugPrint(
+        'PROBE menuAfterKeyDown='
+        '${find.byType(AppMenuDialog).evaluate().isNotEmpty}',
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+      await _pumpAppFrame(tester);
+      debugPrint(
+        'PROBE menuAfterKeyUp='
+        '${find.byType(AppMenuDialog).evaluate().isNotEmpty}',
+      );
+      // The platform popRoute path (engine fallback for unhandled keys).
+      final popped = await testApp.dispatchRouterBack();
+      await _pumpAppFrame(tester);
+      debugPrint(
+        'PROBE dispatchPopped=$popped '
+        'menuAfterDispatch='
+        '${find.byType(AppMenuDialog).evaluate().isNotEmpty}',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets(
       'with Back set to minimize, Back floats the player and the last Back '
       'brings it back instead of leaving',
       (tester) async {

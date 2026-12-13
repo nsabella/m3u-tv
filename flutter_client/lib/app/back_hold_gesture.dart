@@ -41,6 +41,7 @@ class BackHoldGesture {
     required this.canStart,
     required this.onHoldFired,
     required this.runDeferredBack,
+    required this.checkBackEcho,
     required this.seedShortcutEcho,
   });
 
@@ -58,8 +59,22 @@ class BackHoldGesture {
   /// whether the deferred Back was consumed.
   final bool Function() runDeferredBack;
 
-  /// Seeds/checks the shell's shortcut echo guard (see AppShellState's
-  /// _isBackEcho); returns true when the key-down is an echo to drop.
+  /// Checks the shell's shortcut echo guard WITHOUT stamping it (see
+  /// AppShellState's _isBackEchoPure): answers whether this key-down is the
+  /// echo of a Back just handled via the platform path, so it can be
+  /// dropped before the gate. Deliberately side-effect free: a pre-gate
+  /// probe that stamps the guard would make the platform popRoute that
+  /// follows an unclaimed press look like an echo and drop it, so Back
+  /// would do nothing whenever the gate was closed (e.g. with a dialog
+  /// open over the guide).
+  /// FORK: the split into a pure check + a stamping seed is a fork fix for
+  /// exactly that bug.
+  final bool Function() checkBackEcho;
+
+  /// Stamps the shell's shortcut echo guard (see AppShellState's
+  /// _isBackEcho) when a press is claimed, so the platform popRoute that
+  /// pairs with this key-down is dropped as its echo until key-up (or the
+  /// hold) decides what the press was.
   final bool Function() seedShortcutEcho;
 
   _BackPress? _pending;
@@ -85,9 +100,10 @@ class BackHoldGesture {
 
   KeyEventResult _startPress() {
     // The echo of a Back just handled via the platform path (popRoute
-    // arrived first): drop it before any gate, or the key-up would run
-    // that same back a second time.
-    if (seedShortcutEcho()) return KeyEventResult.handled;
+    // arrived first): drop it before any gate. The probe is side-effect
+    // free (see [checkBackEcho]); the guard is only stamped once the press
+    // is actually claimed, below.
+    if (checkBackEcho()) return KeyEventResult.handled;
     final pending = _pending;
     if (pending != null) {
       if (!pending.fired) {

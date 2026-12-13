@@ -395,6 +395,18 @@ class AppShellState extends ConsumerState<AppShell>
   // delivery path (see `_backEchoWindow`). Called from both back entry points
   // so the guard also covers their player-modal-dismiss branches, not just
   // `_handleBackPress`.
+  // FORK: echo check without stamping, for the hold gesture's pre-gate
+  // probe. The stamped [_isBackEcho] is only for the real handling paths;
+  // stamping on a speculative probe made a later platform popRoute look
+  // like an echo and drop it whenever the gate was closed (e.g. a dialog
+  // open over the guide), so Back did nothing at all.
+  bool _isBackEchoPure(_BackSource source) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    return _lastBackSource != null &&
+        _lastBackSource != source &&
+        nowMs - _lastBackHandledMs < _backEchoWindow.inMilliseconds;
+  }
+
   bool _isBackEcho(_BackSource source) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final isEcho =
@@ -1514,6 +1526,7 @@ class AppShellState extends ConsumerState<AppShell>
     canStart: _canStartBackHold,
     onHoldFired: _fireBackHold,
     runDeferredBack: _runDeferredBack,
+    checkBackEcho: () => _isBackEchoPure(_BackSource.shortcut),
     seedShortcutEcho: () => _isBackEcho(_BackSource.shortcut),
   );
 
