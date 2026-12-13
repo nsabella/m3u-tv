@@ -38,6 +38,7 @@ import 'package:m3u_tv/services/xtream_service.dart';
 import 'package:m3u_tv/shared/app_menu_dialog.dart';
 import 'package:m3u_tv/shared/dpad_ink_well.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
+import 'package:m3u_tv/shared/media_category_nav.dart';
 import 'package:m3u_tv/transcoding/transcoding.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -2294,6 +2295,62 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    testWidgets(
+      'holding Back while the group strip is focused opens the preview',
+      (tester) async {
+        final program = guideProgram();
+        final appState = await connectedGuideAppState(program);
+        await pumpGuide(tester, appState);
+
+        // FORK: focus the group (category) strip instead of the programme
+        // grid - the hold must work from either.
+        tester
+            .state<MediaCategoryNavState>(find.byType(MediaCategoryNav))
+            .requestFocus();
+        await tester.pump();
+
+        await pressBackDown(tester);
+        await tester.pump(const Duration(milliseconds: 600));
+        await pressBackUp(tester);
+        await tester.pump();
+
+        expect(find.text('Player route: Route News'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets(
+      'holding Back while the main menu is focused opens the preview',
+      (tester) async {
+        final program = guideProgram();
+        final appState = await connectedGuideAppState(program);
+        await pumpGuide(tester, appState);
+
+        // Escape from the content opens the main menu (sidebar) and moves
+        // focus there, away from the guide.
+        tester
+            .state<MediaCategoryNavState>(find.byType(MediaCategoryNav))
+            .requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<NavigationSidebar>(find.byType(NavigationSidebar))
+              .sidebarActive,
+          isTrue,
+        );
+
+        await pressBackDown(tester);
+        await tester.pump(const Duration(milliseconds: 600));
+        await pressBackUp(tester);
+        await tester.pump();
+
+        expect(find.text('Player route: Route News'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
 
     testWidgets('a short Back press still backs out of the guide normally', (
       tester,

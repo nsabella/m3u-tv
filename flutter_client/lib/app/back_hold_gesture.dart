@@ -13,12 +13,13 @@ import 'package:flutter/widgets.dart' show KeyEventResult;
 /// The shell's hold-Back-to-full-screen hooks, registered once from
 /// LiveTvScreen.initState (same pattern as its onBackHandlerReady):
 /// `canInterceptHoldBack` answers whether the gesture applies right now
-/// (guide focused, preview playing and healthy); `expandPreview` opens the
-/// preview's channel full screen via the seamless lend/handoff path
-/// (LiveTvScreen._watchLiveFromGuide). The shell polls both; no preview
-/// state is published anywhere.
+/// (guide grid or its group strip focused - or, when the shell passes
+/// `mainMenuFocused: true`, the app's main menu - with a healthy preview
+/// playing); `expandPreview` opens the preview's channel full screen via the
+/// seamless lend/handoff path (LiveTvScreen._watchLiveFromGuide). The shell
+/// polls both; no preview state is published anywhere.
 typedef EpgHoldBackHandler = ({
-  bool Function() canInterceptHoldBack,
+  bool Function({bool mainMenuFocused}) canInterceptHoldBack,
   bool Function() expandPreview,
 });
 

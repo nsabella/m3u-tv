@@ -1531,13 +1531,18 @@ class AppShellState extends ConsumerState<AppShell>
   );
 
   /// Structural gate half; the guide-specific half is the screen's
-  /// registered handler's `canInterceptHoldBack`.
+  /// registered handler's `canInterceptHoldBack`. The main menu (sidebar)
+  /// being open counts as a focus location for the gesture too - the
+  /// preview stays visible and playing behind it (fork: previously only
+  /// the guide's own grid could start a hold).
   bool _canStartBackHold() {
     if (_playerArgs != null || _playerModalDialogVisible) return false;
     if (GoRouter.of(context).canPop()) return false;
     final route = RouteNames.mainRoutes[widget.navigationShell.currentIndex];
     if (route != RouteNames.liveTv) return false;
-    return _holdBackPreviewHandlerByRoute[route]?.canInterceptHoldBack() ??
+    return _holdBackPreviewHandlerByRoute[route]?.canInterceptHoldBack(
+          mainMenuFocused: _sidebarActive,
+        ) ??
         false;
   }
 

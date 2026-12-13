@@ -249,6 +249,11 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
   final FocusScopeNode _searchResultsFocusNode = FocusScopeNode();
   final GlobalKey<MediaCategoryNavState> _navKey =
       GlobalKey<MediaCategoryNavState>();
+  // FORK: the group (category) strip's own FocusScopeNode, captured from
+  // MediaCategoryNav's onEntryFocusScopeReady so hold-Back can also start
+  // while the strip - rather than the guide grid - holds focus (see
+  // _canInterceptHoldBack).
+  FocusScopeNode? _categoryNavFocusNode;
 
   // FORK: a player close that couldn't re-select its channel in the guide
   // yet (catalog page still loading after a category switch) retries from
@@ -589,14 +594,21 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
   }
 
   /// Hold-Back gate for the shell: only while the guide is the visible
-  /// view, actually focused (open dialogs/menus steal focus and disable
-  /// this), the tab is visible, and the preview has a healthy playing
-  /// channel.
-  bool _canInterceptHoldBack() {
+  /// view, a qualifying focus area holds focus (the guide grid, its group
+  /// strip, or - when the shell reports the main menu open - the sidebar),
+  /// the tab is visible, and the preview has a healthy playing channel.
+  /// Open dialogs/menus steal focus and so still disable this.
+  bool _canInterceptHoldBack({bool mainMenuFocused = false}) {
     final player = _previewPlayer;
+    // FORK: the group strip and the main menu count as focus locations too
+    // (previously the guide grid had to hold focus itself).
+    final focusAllowsHold =
+        _gridFocusNode.hasFocus ||
+        mainMenuFocused ||
+        (_categoryNavFocusNode?.hasFocus ?? false);
     return _viewMode == _ViewMode.epgGrid &&
         _isTabVisible &&
-        _gridFocusNode.hasFocus &&
+        focusAllowsHold &&
         player != null &&
         player.channel != null &&
         !player.hasError;
@@ -1205,7 +1217,12 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
           ? _focusEpgChannelColumn
           : null,
       memoryKeyPrefix: 'live-tv',
-      onEntryFocusScopeReady: widget.onEntryFocusScopeReady,
+      // FORK: capture the group strip's scope for _canInterceptHoldBack,
+      // then forward to the shell as before.
+      onEntryFocusScopeReady: (node) {
+        _categoryNavFocusNode = node;
+        widget.onEntryFocusScopeReady?.call(node);
+      },
     );
     final content = Expanded(
       child: Column(

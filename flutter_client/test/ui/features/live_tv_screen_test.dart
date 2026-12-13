@@ -25,6 +25,7 @@ import 'package:m3u_tv/shared/channel_context.dart';
 import 'package:m3u_tv/shared/dpad_tab_bar.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
+import 'package:m3u_tv/shared/media_category_nav.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fixtures/seeded_catalog.dart';
@@ -928,6 +929,94 @@ void main() {
 
         expect(handler!.canInterceptHoldBack(), isFalse);
         expect(handler!.expandPreview(), isFalse);
+      });
+
+      testWidgets('gate is true while the group strip holds focus', (
+        tester,
+      ) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            previewPlayerFactory: () =>
+                _HoldBackFakePreview(testChannels.first),
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // FORK: the guide's category (group) strip counts as a focus
+        // location for the hold, not just the programme grid.
+        tester
+            .state<MediaCategoryNavState>(find.byType(MediaCategoryNav))
+            .requestFocus();
+        await tester.pump();
+
+        expect(handler!.canInterceptHoldBack(), isTrue);
+      });
+
+      testWidgets('gate is true while the main menu is focused', (
+        tester,
+      ) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            previewPlayerFactory: () =>
+                _HoldBackFakePreview(testChannels.first),
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // The shell reports its sidebar (main menu) as focused; that flag
+        // alone satisfies the focus half of the gate. The whole-screen
+        // unfocused case is covered end-to-end by navigation_test's
+        // 'holding Back while the main menu is focused opens the preview'.
+        expect(
+          handler!.canInterceptHoldBack(mainMenuFocused: true),
+          isTrue,
+        );
+      });
+
+      testWidgets('main menu focus does not override a dead preview', (
+        tester,
+      ) async {
+        final favoritesService = FavoritesService();
+        await favoritesService.setLastViewMode('epgGrid');
+        final epgService = EpgService()..loadPrograms([liveProgram]);
+        EpgHoldBackHandler? handler;
+        await tester.pumpWidget(
+          _TestApp(
+            channels: testChannels,
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            previewPlayerFactory: () => _HoldBackFakePreview(null),
+            onHoldBackPreviewReady: (h) => handler = h,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          handler!.canInterceptHoldBack(mainMenuFocused: true),
+          isFalse,
+        );
       });
 
       testWidgets('expand is refused while a player is active', (tester) async {
