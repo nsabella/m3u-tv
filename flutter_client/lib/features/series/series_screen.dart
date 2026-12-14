@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dpad/dpad.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m3u_tv/features/search/search_return.dart'; // FORK
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/navigation/route_names.dart';
 import 'package:m3u_tv/providers/app_providers.dart';
@@ -65,7 +66,7 @@ class SeriesScreen extends ConsumerStatefulWidget {
 }
 
 class _SeriesScreenState extends ConsumerState<SeriesScreen>
-    with CategoryOpenRequestListener {
+    with CategoryOpenRequestListener, SearchReturnRevealListener {
   static const double _minPosterCardWidth = 120;
   static const double _maxPosterCardWidth = 220;
   static const _kFavoritesCategoryId = '__FAVORITES__';
@@ -93,6 +94,14 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
   final GlobalKey<MediaCategoryNavState> _navKey =
       GlobalKey<MediaCategoryNavState>();
 
+  // FORK: reveal-from-Search state (see features/search/search_return.dart).
+  final ScrollController _gridScrollController = ScrollController();
+  final FocusNode _revealFocusNode = FocusNode(debugLabel: 'series-reveal');
+  int? _revealIndex;
+  int _revealGeneration = 0;
+  int _gridColumnCount = 1;
+  double _gridAvailableWidth = 0;
+
   late final CatalogRepository _repo = ref.read(catalogRepositoryProvider);
   late final CatalogWindow<Series> _window = CatalogWindow<Series>(
     fetchPage: (offset, limit) async => const <Series>[],
@@ -110,10 +119,15 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     unawaited(_loadFavorites());
     _reconfigureWindow();
     listenForCategoryRequests();
+    listenForSearchReturnReveals();
   }
 
   @override
   String get categoryRoute => RouteNames.series;
+
+  // FORK: this screen answers Back-from-Search for series.
+  @override
+  String get revealRoute => RouteNames.series;
 
   /// Home's View all on a category row: that category, with no search
   /// narrowing it further.
@@ -155,30 +169,33 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     widget.favoritesService?.removeListener(_onFavoritesChanged);
     _debounce?.cancel();
     _gridFocusNode.dispose();
+    // FORK: reveal-from-Search resources.
+    _gridScrollController.dispose();
+    _revealFocusNode.dispose();
     _window.dispose();
     super.dispose();
   }
 
-  void _reconfigureWindow() {
+  void _reconfigureWindow() => unawaited(_configureWindow());
+
+  Future<void> _configureWindow() {
     final category = _selectedCategory;
     final categoryId = (category == null || category.isEmpty) ? null : category;
     final search = _appliedQuery.trim().isEmpty ? null : _appliedQuery.trim();
-    unawaited(
-      _window.configure(
-        fetchPage: (offset, limit) => _repo.pageActiveItems<Series>(
-          kind: kCatalogKindSeries,
-          categoryId: categoryId,
-          search: search,
-          sort: catalogSortFor(_sortOption),
-          favoritesFirst: _favoritesFirst ? _favoriteIds : const {},
-          offset: offset,
-          limit: limit,
-        ),
-        fetchCount: () => _repo.countActiveItems(
-          kind: kCatalogKindSeries,
-          categoryId: categoryId,
-          search: search,
-        ),
+    return _window.configure(
+      fetchPage: (offset, limit) => _repo.pageActiveItems<Series>(
+        kind: kCatalogKindSeries,
+        categoryId: categoryId,
+        search: search,
+        sort: catalogSortFor(_sortOption),
+        favoritesFirst: _favoritesFirst ? _favoriteIds : const {},
+        offset: offset,
+        limit: limit,
+      ),
+      fetchCount: () => _repo.countActiveItems(
+        kind: kCatalogKindSeries,
+        categoryId: categoryId,
+        search: search,
       ),
     );
   }
@@ -226,6 +243,91 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
   void _onCategorySelected(String id) {
     setState(() => _selectedCategory = id);
     if (id != _kFavoritesCategoryId) _reconfigureWindow();
+  }
+
+  // FORK: Back on the Search screen returns here with the watched series
+  // highlighted in its group (see features/search/search_return.dart).
+  @override
+  void revealSearchReturn(SearchReturnTarget target) {
+    if (target is! SeriesSearchReturn) return;
+    unawaited(_revealSeries(target.seriesId));
+  }
+
+  Future<void> _revealSeries(int seriesId) async {
+    final generation = ++_revealGeneration;
+    final item = await _repo.activeItemById<Series>(
+      kind: kCatalogKindSeries,
+      id: seriesId,
+    );
+    if (!mounted || generation != _revealGeneration || item == null) return;
+    // The grid order is computed with the favorites set, so read it first
+    // when the initial load hasn't landed yet.
+    if (!_favoritesLoadedOnce) await _loadFavorites();
+    if (!mounted || generation != _revealGeneration) return;
+
+    _debounce?.cancel();
+    final categoryId = revealCategoryIdFor(
+      primaryId: item.categoryId,
+      otherIds: item.categoryIds,
+      categories: ref.read(seriesCategoriesProvider),
+    );
+    setState(() {
+      _query = '';
+      _appliedQuery = '';
+      _selectedCategory = categoryId ?? '';
+    });
+    await _configureWindow();
+    if (!mounted || generation != _revealGeneration) return;
+
+    final ids = await _repo.activeIdsInOrder(
+      kind: kCatalogKindSeries,
+      categoryId: categoryId,
+      sort: catalogSortFor(_sortOption),
+      favoritesFirst: _favoritesFirst ? _favoriteIds : const <int>{},
+    );
+    if (!mounted || generation != _revealGeneration) return;
+    final index = ids.indexOf(item.id);
+    if (index < 0) return;
+
+    setState(() => _revealIndex = index);
+    final loaded = await awaitCatalogRow(_window, index);
+    if (!mounted || generation != _revealGeneration || !loaded) return;
+    await _jumpGridToRow(index);
+    if (!mounted || generation != _revealGeneration) return;
+    _focusRevealedCard();
+  }
+
+  /// Scrolls the poster grid so the row holding [index] is at the top. The
+  /// focused card's own Dpad autoScroll then fine-tunes what is visible.
+  Future<void> _jumpGridToRow(int index) async {
+    // The grid may not be laid out yet on the frame the navigation lands.
+    for (var attempt = 0; attempt < 8; attempt++) {
+      if (_gridScrollController.hasClients) break;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    if (!_gridScrollController.hasClients || _gridAvailableWidth <= 0) return;
+    final position = _gridScrollController.position;
+    final offset = catalogGridRowOffset(
+      index: index,
+      crossAxisCount: _gridColumnCount,
+      availableWidth: _gridAvailableWidth,
+    );
+    position.jumpTo(offset.clamp(0.0, position.maxScrollExtent));
+  }
+
+  /// Focuses the target card once the jump has built it (it may land a frame
+  /// or two after the scroll).
+  void _focusRevealedCard({int attempt = 0}) {
+    if (!mounted) return;
+    if (_revealFocusNode.context != null) {
+      _revealFocusNode.requestFocus();
+      return;
+    }
+    if (attempt >= 8) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusRevealedCard(attempt: attempt + 1);
+    });
   }
 
   void _onFavoritesChanged() => unawaited(_loadFavorites());
@@ -399,6 +501,9 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
           availableWidth,
           FontSizeScope.scaleOf(context),
         );
+        // FORK: reveal-from-Search row math.
+        _gridColumnCount = columnCount;
+        _gridAvailableWidth = availableWidth;
 
         return FocusScope(
           node: _gridFocusNode,
@@ -414,6 +519,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
               }
             },
             child: ScrollbarGridView(
+              controller: _gridScrollController, // FORK: reveal-from-Search
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columnCount,
                 childAspectRatio: 0.6,
@@ -421,8 +527,11 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
                 crossAxisSpacing: MediaBrowsingMetrics.itemGap,
               ),
               itemCount: items.length,
-              itemBuilder: (context, index) =>
-                  _seriesCard(items[index], autofocus: index == 0),
+              itemBuilder: (context, index) => _seriesCard(
+                items[index],
+                autofocus: index == 0,
+                focusNode: index == _revealIndex ? _revealFocusNode : null,
+              ),
             ),
           ),
         );
@@ -430,11 +539,15 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     );
   }
 
-  Widget _seriesCard(Series item, {required bool autofocus}) =>
-      MediaPreviewCard(
+  Widget _seriesCard(
+    Series item, {
+    required bool autofocus,
+    FocusNode? focusNode,
+  }) => MediaPreviewCard(
         posterStyle: true,
         keepAlive: false,
         autofocus: autofocus,
+        focusNode: focusNode,
         item: MediaPreviewItem(
           title: item.name,
           imageUrl: item.coverUrl,
@@ -489,6 +602,9 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
               availableWidth,
               FontSizeScope.scaleOf(context),
             );
+            // FORK: reveal-from-Search row math.
+            _gridColumnCount = columnCount;
+            _gridAvailableWidth = availableWidth;
             return FocusScope(
               node: _gridFocusNode,
               child: DpadRegion(
@@ -505,14 +621,18 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
                 child: CatalogWindowGrid<Series>(
                   window: window,
                   crossAxisCount: columnCount,
+                  scrollController: _gridScrollController, // FORK
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: columnCount,
                     childAspectRatio: 0.6,
                     mainAxisSpacing: MediaBrowsingMetrics.itemGap,
                     crossAxisSpacing: MediaBrowsingMetrics.itemGap,
                   ),
-                  itemBuilder: (context, index, item) =>
-                      _seriesCard(item, autofocus: index == 0),
+                  itemBuilder: (context, index, item) => _seriesCard(
+                    item,
+                    autofocus: index == 0,
+                    focusNode: index == _revealIndex ? _revealFocusNode : null,
+                  ),
                   placeholderBuilder: (context, index) =>
                       const CatalogGridPlaceholder(),
                 ),

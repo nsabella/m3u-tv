@@ -103,6 +103,78 @@ void main() {
 
       expect(find.byType(VerticalCategoryList), findsNothing);
     });
+
+    // FORK: the player-close guide re-selection and Back-from-Search select a
+    // group without focusing the strip, so the strip must scroll to it.
+    group('selected group reveal', () {
+      List<CategoryTabData> manyTabs() => [
+        const CategoryTabData(id: '', name: 'All'),
+        for (var i = 0; i < 30; i++)
+          CategoryTabData(id: 'g$i', name: 'Group $i'),
+      ];
+
+      ScrollPosition stripPosition(WidgetTester tester) => tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(VerticalCategoryList),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+
+      testWidgets('scrolls to a selected group that is out of view', (
+        tester,
+      ) async {
+        final tabs = manyTabs();
+        await tester.pumpWidget(
+          buildNav(useSidebarLayout: true, tabsOverride: tabs),
+        );
+        await tester.pumpAndSettle();
+        expect(stripPosition(tester).pixels, 0);
+        // Lazily built: far below the viewport, so not built at all.
+        expect(find.text('Group 25'), findsNothing);
+
+        await tester.pumpWidget(
+          buildNav(
+            useSidebarLayout: true,
+            tabsOverride: tabs,
+            selectedId: 'g25',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Group 25'), findsOneWidget);
+        final listRect = tester.getRect(find.byType(ListView));
+        final chipRect = tester.getRect(find.text('Group 25'));
+        expect(chipRect.top, greaterThanOrEqualTo(listRect.top));
+        expect(chipRect.bottom, lessThanOrEqualTo(listRect.bottom));
+      });
+
+      testWidgets('leaves the strip alone when the group is already visible', (
+        tester,
+      ) async {
+        final tabs = manyTabs();
+        await tester.pumpWidget(
+          buildNav(
+            useSidebarLayout: true,
+            tabsOverride: tabs,
+            selectedId: 'g1',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(
+          buildNav(
+            useSidebarLayout: true,
+            tabsOverride: tabs,
+            selectedId: 'g2',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(stripPosition(tester).pixels, 0);
+      });
+    });
   });
 
   group('MediaCategoryNav stacked layout', () {

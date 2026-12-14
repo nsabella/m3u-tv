@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m3u_tv/features/search/search_return.dart';
 import 'package:m3u_tv/features/vod/vod_screen.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/navigation/route_names.dart';
@@ -567,6 +568,97 @@ void main() {
         expect(
           container(tester).read(categoryOpenRequestProvider)?.route,
           RouteNames.series,
+        );
+      });
+    });
+
+    group('Back from Search', () {
+      ProviderContainer container(WidgetTester tester) =>
+          ProviderScope.containerOf(tester.element(find.byType(VodScreen)));
+
+      bool cardHasFocus(WidgetTester tester, String name) {
+        final card = find.ancestor(
+          of: find.text(name),
+          matching: find.byType(DpadInkWell),
+        );
+        return tester.widget<DpadInkWell>(card).focusNode?.hasFocus ?? false;
+      }
+
+      testWidgets('reveals the watched movie in its group', (tester) async {
+        final repo = await _buildRepo(tester, testVodItems);
+        await tester.pumpWidget(
+          _TestApp(catalogRepository: repo, categories: testCategories),
+        );
+        await _settle(tester);
+        expect(find.text('Big Buck Bunny'), findsOneWidget);
+
+        container(tester).read(searchReturnRevealProvider.notifier).state =
+            const VodSearchReturn(2);
+        await _settle(tester);
+
+        // Sintel is in Drama (21): the screen switched groups and focused it.
+        expect(find.text('Sintel'), findsOneWidget);
+        expect(find.text('Big Buck Bunny'), findsNothing);
+        expect(find.text('Tears of Steel'), findsNothing);
+        expect(cardHasFocus(tester, 'Sintel'), isTrue);
+        expect(container(tester).read(searchReturnRevealProvider), isNull);
+      });
+
+      testWidgets('falls back to All when the group is gone', (tester) async {
+        final repo = await _buildRepo(tester, testVodItems);
+        await tester.pumpWidget(
+          _TestApp(
+            catalogRepository: repo,
+            // Big Buck Bunny's own group (20) has no tab any more.
+            categories: const [Category(id: '21', name: 'Drama')],
+          ),
+        );
+        await _settle(tester);
+
+        container(tester).read(searchReturnRevealProvider.notifier).state =
+            const VodSearchReturn(1);
+        await _settle(tester);
+
+        // Falls back to All, which still shows the whole catalog.
+        expect(find.text('Big Buck Bunny'), findsOneWidget);
+        expect(find.text('Sintel'), findsOneWidget);
+        expect(find.text('Tears of Steel'), findsOneWidget);
+        expect(cardHasFocus(tester, 'Big Buck Bunny'), isTrue);
+      });
+
+      testWidgets('pending on mount is applied', (tester) async {
+        final repo = await _buildRepo(tester, testVodItems);
+        await tester.pumpWidget(
+          _TestApp(
+            catalogRepository: repo,
+            categories: testCategories,
+            revealRequest: const VodSearchReturn(2),
+          ),
+        );
+        await _settle(tester);
+
+        expect(find.text('Sintel'), findsOneWidget);
+        expect(find.text('Big Buck Bunny'), findsNothing);
+        expect(cardHasFocus(tester, 'Sintel'), isTrue);
+        expect(container(tester).read(searchReturnRevealProvider), isNull);
+      });
+
+      testWidgets("ignores another screen's request", (tester) async {
+        final repo = await _buildRepo(tester, testVodItems);
+        await tester.pumpWidget(
+          _TestApp(catalogRepository: repo, categories: testCategories),
+        );
+        await _settle(tester);
+
+        container(tester).read(searchReturnRevealProvider.notifier).state =
+            const SeriesSearchReturn(9);
+        await _settle(tester);
+
+        expect(find.text('Big Buck Bunny'), findsOneWidget);
+        expect(find.text('Sintel'), findsOneWidget);
+        expect(
+          container(tester).read(searchReturnRevealProvider),
+          isA<SeriesSearchReturn>(),
         );
       });
     });
@@ -1409,6 +1501,7 @@ class _TestApp extends StatelessWidget {
     this.favoritesService,
     this.categoriesState,
     this.categoryRequest,
+    this.revealRequest,
   });
 
   final CatalogRepository catalogRepository;
@@ -1426,6 +1519,9 @@ class _TestApp extends StatelessWidget {
   /// A category request already pending when the screen is built.
   final CategoryOpenRequest? categoryRequest;
 
+  /// A Back-from-Search reveal already pending when the screen is built.
+  final SearchReturnTarget? revealRequest;
+
   @override
   Widget build(BuildContext context) {
     final service = viewSettingsService ?? ViewSettingsService();
@@ -1442,6 +1538,8 @@ class _TestApp extends StatelessWidget {
         catalogRepositoryProvider.overrideWith((_) => catalogRepository),
         if (categoryRequest != null)
           categoryOpenRequestProvider.overrideWith((_) => categoryRequest),
+        if (revealRequest != null)
+          searchReturnRevealProvider.overrideWith((_) => revealRequest),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,

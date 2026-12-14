@@ -26,6 +26,7 @@ import 'package:m3u_tv/features/notifications/notifications_screen.dart';
 import 'package:m3u_tv/features/player/player_screen.dart';
 import 'package:m3u_tv/features/player/resume_modal.dart';
 import 'package:m3u_tv/features/requests/request_screen.dart';
+import 'package:m3u_tv/features/search/search_return.dart'; // FORK
 import 'package:m3u_tv/features/search/search_screen.dart';
 import 'package:m3u_tv/features/series/series_screen.dart';
 import 'package:m3u_tv/features/settings/sections/playlists_page.dart';
@@ -1106,6 +1107,8 @@ class AppShellState extends ConsumerState<AppShell>
 
   void _openPlayerDirect(PlayerArgs rawArgs) {
     ref.read(playerOverlayActiveProvider.notifier).state = true;
+    // FORK: Back on Search returns to what was last played from it.
+    _publishSearchReturnFor(rawArgs);
     // FORK: VOD/series is not guide-reselectable content - drop whatever
     // live/catchup channel the player played before this open.
     if (rawArgs.type != 'live' && rawArgs.type != 'catchup') {
@@ -1473,6 +1476,15 @@ class AppShellState extends ConsumerState<AppShell>
     }
 
     final route = RouteNames.mainRoutes[widget.navigationShell.currentIndex];
+    // FORK: Back on Search returns to what was last played from it, once
+    // there is nothing else left to dismiss (no player, no pushed details
+    // route). With the sidebar's own back handling active, leave it alone.
+    if (route == RouteNames.search &&
+        _playerArgs == null &&
+        !_sidebarActive &&
+        _returnToLastSearchPlayback()) {
+      return true;
+    }
     final screenBackHandler = _contentBackHandlerByRoute[route];
     if (screenBackHandler != null && screenBackHandler()) {
       return true;
@@ -1583,6 +1595,53 @@ class AppShellState extends ConsumerState<AppShell>
       programStart: programStart,
       programEnd: programEnd,
     );
+  }
+
+  // FORK: remember what playback was opened from the Search screen, so a
+  // later Back on Search can return to it (see features/search/search_return.dart).
+  // Playback starting anywhere else forgets it: the target always means "last
+  // played from Search". VOD/series details routes are top-level siblings of
+  // the shell, so the branch index stays on Search while one covers it.
+  void _publishSearchReturnFor(PlayerArgs args) {
+    final onSearch =
+        RouteNames.mainRoutes[widget.navigationShell.currentIndex] ==
+        RouteNames.search;
+    final SearchReturnTarget? target;
+    if (!onSearch) {
+      target = null;
+    } else {
+      target = switch (args.type) {
+        'live' when _playerLiveChannel != null => LiveSearchReturn(
+          _playerLiveChannel!,
+        ),
+        'vod' when args.streamId != null => VodSearchReturn(args.streamId!),
+        'series' when args.seriesId != null => SeriesSearchReturn(
+          args.seriesId!,
+        ),
+        _ => null,
+      };
+    }
+    ref.read(searchReturnTargetProvider.notifier).state = target;
+  }
+
+  /// Back on the Search screen with nothing left to go back through: return
+  /// to the content last played from Search, highlighted in its group.
+  /// Returns false (leaving Back to its normal handling) when there is no
+  /// target or its screen isn't available.
+  bool _returnToLastSearchPlayback() {
+    final target = ref.read(searchReturnTargetProvider);
+    if (target == null) return false;
+    final route = mainRouteForSearchReturn(target);
+    if (!_appState.availableMainRoutes.contains(route)) return false;
+    ref.read(searchReturnTargetProvider.notifier).state = null;
+    _navigateToRoute(route);
+    // After the branch switch has painted: the target screen applies the
+    // request whether it was already alive or is built by this navigation.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(searchReturnRevealProvider.notifier).state = target;
+    });
+    return true;
   }
 
   /// Opens the EPG preview's playing channel full screen on the preview's

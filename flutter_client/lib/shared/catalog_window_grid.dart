@@ -21,6 +21,7 @@ class CatalogWindowGrid<T> extends StatefulWidget {
     required this.placeholderBuilder,
     this.padding = const EdgeInsets.all(MediaBrowsingMetrics.contentPadding),
     this.lookAheadRows = 6,
+    this.scrollController,
     super.key,
   });
 
@@ -36,6 +37,10 @@ class CatalogWindowGrid<T> extends StatefulWidget {
 
   /// Rows of extra items to keep loaded ahead of / behind the viewport.
   final int lookAheadRows;
+
+  /// External scroll controller (FORK: reveal-from-Search jumps the grid to
+  /// the watched item's row). Owned by the caller when given.
+  final ScrollController? scrollController;
 
   @override
   State<CatalogWindowGrid<T>> createState() => _CatalogWindowGridState<T>();
@@ -75,6 +80,7 @@ class _CatalogWindowGridState<T> extends State<CatalogWindowGrid<T>> {
     return ScrollbarGridView(
       gridDelegate: widget.gridDelegate,
       padding: widget.padding,
+      controller: widget.scrollController,
       itemCount: window.totalCount,
       itemBuilder: (context, index) {
         window.ensureVisible(index, band, buffer: band);

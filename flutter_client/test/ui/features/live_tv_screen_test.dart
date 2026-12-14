@@ -10,6 +10,7 @@ import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/epg/timeline_epg_view.dart';
 import 'package:m3u_tv/features/live_tv/guide_reselect.dart';
 import 'package:m3u_tv/features/live_tv/live_tv_screen.dart';
+import 'package:m3u_tv/features/search/search_return.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/playback/playback_capabilities.dart';
 import 'package:m3u_tv/playback/playback_orchestrator.dart';
@@ -1278,6 +1279,120 @@ void main() {
         await activateCursor(tester);
         expect([for (final c in selected) c.id], [stranger.id]);
         expect(replayed, isEmpty);
+      });
+    });
+
+    group('FORK: Back from Search reveals the watched channel', () {
+      late FavoritesService favoritesService;
+      late EpgService epgService;
+      late Channel espn;
+      final selected = <Channel>[];
+
+      setUp(() {
+        favoritesService = FavoritesService();
+        espn = const Channel(
+          id: 3,
+          name: 'ESPN',
+          streamUrl: 'http://example.com/3.m3u8',
+          epgChannelId: 'espn',
+          categoryId: '12',
+        );
+        epgService = EpgService()
+          ..loadPrograms([
+            EpgProgram(
+              channelId: 'espn',
+              title: 'Live Game',
+              description: 'x',
+              start: DateTime.now().subtract(const Duration(minutes: 30)),
+              end: DateTime.now().add(const Duration(minutes: 30)),
+            ),
+          ]);
+        selected.clear();
+      });
+
+      List<Channel> channelList() => [
+        for (final channel in testChannels)
+          if (channel.id != espn.id) channel,
+        espn,
+      ];
+
+      Future<void> activateCursor(WidgetTester tester) async {
+        final grid = find.byWidgetPredicate(
+          (widget) =>
+              widget is DpadFocusable && widget.debugLabel == 'epg-guide',
+        );
+        tester.widget<DpadFocusable>(grid).focusNode!.requestFocus();
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('in the EPG layout it lands on the channel group', (
+        tester,
+      ) async {
+        await favoritesService.setLastViewMode('epgGrid');
+        await tester.pumpWidget(
+          _TestApp(
+            channels: channelList(),
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            onChannelSelect: selected.add,
+            revealRequest: LiveSearchReturn(espn),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await activateCursor(tester);
+        expect([for (final c in selected) c.id], [espn.id]);
+      });
+
+      testWidgets('in the list layout it switches to the EPG view for the '
+          'jump', (tester) async {
+        await favoritesService.setLastViewMode('list');
+        await tester.pumpWidget(
+          _TestApp(
+            channels: channelList(),
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            onChannelSelect: selected.add,
+            revealRequest: LiveSearchReturn(espn),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // The saved preference is untouched; only this screen's in-memory
+        // view mode became the guide.
+        expect(await favoritesService.getLastViewMode(), 'list');
+        await activateCursor(tester);
+        expect([for (final c in selected) c.id], [espn.id]);
+      });
+
+      testWidgets("ignores another screen's request", (tester) async {
+        await favoritesService.setLastViewMode('list');
+        await tester.pumpWidget(
+          _TestApp(
+            channels: channelList(),
+            categories: testCategories,
+            favoritesService: favoritesService,
+            viewSettingsService: ViewSettingsService(memory: {}),
+            epgService: epgService,
+            onChannelSelect: selected.add,
+            revealRequest: const VodSearchReturn(1),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is DpadFocusable && widget.debugLabel == 'epg-guide',
+          ),
+          findsNothing,
+        );
       });
     });
   });
@@ -2622,6 +2737,7 @@ class _TestApp extends StatelessWidget {
     this.onHoldBackPreviewReady,
     this.playerOverlayActive = false,
     this.playerNowPlaying,
+    this.revealRequest,
   });
 
   final List<Channel> channels;
@@ -2652,6 +2768,9 @@ class _TestApp extends StatelessWidget {
   /// guide's re-selection tests.
   final PlayerNowPlaying? playerNowPlaying;
 
+  /// FORK: a pending Back-from-Search reveal (search_return.dart).
+  final SearchReturnTarget? revealRequest;
+
   @override
   Widget build(BuildContext context) {
     final fontSize = this.fontSize;
@@ -2677,6 +2796,8 @@ class _TestApp extends StatelessWidget {
         ),
         playerOverlayActiveProvider.overrideWith((_) => playerOverlayActive),
         playerNowPlayingProvider.overrideWith((_) => playerNowPlaying),
+        if (revealRequest != null)
+          searchReturnRevealProvider.overrideWith((_) => revealRequest),
         // The hold-Back tests run _syncPreviewPlayer with a view settings
         // service, which reads the proxy-rewrite hook before the (faked)
         // controller factory; this app-state has no AppStateController.

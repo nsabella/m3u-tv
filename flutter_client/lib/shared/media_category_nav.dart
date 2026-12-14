@@ -1,4 +1,5 @@
 import 'package:dpad/dpad.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport; // FORK
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/shared/app_button.dart';
 import 'package:m3u_tv/shared/app_icon.dart';
@@ -330,7 +331,7 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
 /// — a dedicated widget rather than a `scrollDirection` parameter on
 /// [ScrollableCategoryBar], since that widget's horizontal-specific `Row` +
 /// fixed 36px height layout doesn't translate to a vertical list.
-class VerticalCategoryList extends StatelessWidget {
+class VerticalCategoryList extends StatefulWidget {
   const VerticalCategoryList({
     required this.tabs,
     required this.selectedId,
@@ -343,21 +344,134 @@ class VerticalCategoryList extends StatelessWidget {
   final ValueChanged<String> onSelected;
 
   @override
+  State<VerticalCategoryList> createState() => _VerticalCategoryListState();
+}
+
+class _VerticalCategoryListState extends State<VerticalCategoryList> {
+  // FORK: keep the selected group on screen. The screens select a group
+  // programmatically when the player closes (the guide re-selects the watched
+  // channel) and when Back-from-Search returns to it, without the strip
+  // having focus - so the list's own scroll position would otherwise stay
+  // wherever it was and hide the selected chip.
+  final ScrollController _controller = ScrollController();
+  final Map<String, GlobalKey> _chipKeys = <String, GlobalKey>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleReveal();
+  }
+
+  @override
+  void didUpdateWidget(covariant VerticalCategoryList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedId != widget.selectedId) _scheduleReveal();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  GlobalKey _keyFor(String id) => _chipKeys.putIfAbsent(id, GlobalKey.new);
+
+  void _scheduleReveal({int attempt = 0}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _revealSelected(attempt: attempt);
+    });
+  }
+
+  /// Scrolls the strip so the selected chip is fully visible, if it isn't
+  /// already. The chip is lazily built: when it is beyond the built range,
+  /// step toward it a viewport at a time (or jump proportionally on the first
+  /// pass, while nothing has been measured yet) until it is built, then let
+  /// [Scrollable.ensureVisible] land it.
+  void _revealSelected({int attempt = 0}) {
+    if (!mounted) return;
+    final selectedId = widget.selectedId;
+    final index = widget.tabs.indexWhere((tab) => tab.id == selectedId);
+    if (index < 0) return;
+    final chipContext = _chipKeys[selectedId]?.currentContext;
+    if (chipContext != null) {
+      _revealContext(chipContext);
+      return;
+    }
+    if (attempt >= 12) return;
+    if (!_controller.hasClients) {
+      _scheduleReveal(attempt: attempt + 1);
+      return;
+    }
+    final position = _controller.position;
+    int? firstBuilt;
+    int? lastBuilt;
+    for (var i = 0; i < widget.tabs.length; i++) {
+      if (_chipKeys[widget.tabs[i].id]?.currentContext == null) continue;
+      firstBuilt ??= i;
+      lastBuilt = i;
+    }
+    final double target;
+    final first = firstBuilt;
+    final last = lastBuilt;
+    if (first == null || last == null) {
+      // Nothing measured yet: rows are similar heights, so the proportional
+      // estimate lands close enough for the retry to find it.
+      final fraction = widget.tabs.length <= 1
+          ? 0.0
+          : index / (widget.tabs.length - 1);
+      target = position.maxScrollExtent * fraction;
+    } else if (index > last) {
+      target = position.pixels + position.viewportDimension * 0.8;
+    } else if (index < first) {
+      target = position.pixels - position.viewportDimension * 0.8;
+    } else {
+      return;
+    }
+    if ((target - position.pixels).abs() >= 1) {
+      _controller.jumpTo(
+        target.clamp(position.minScrollExtent, position.maxScrollExtent),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _revealSelected(attempt: attempt + 1);
+    });
+  }
+
+  void _revealContext(BuildContext chipContext) {
+    final position = Scrollable.of(chipContext).position;
+    final renderObject = chipContext.findRenderObject();
+    final viewport = renderObject == null
+        ? null
+        : RenderAbstractViewport.maybeOf(renderObject);
+    if (renderObject != null && viewport != null) {
+      final top = viewport.getOffsetToReveal(renderObject, 0).offset;
+      final bottom =
+          top + renderObject.paintBounds.height - position.viewportDimension;
+      // Fully visible already (top at/after the viewport top, bottom at/before
+      // its bottom): leave the strip where the user left it.
+      if (top >= position.pixels && bottom <= position.pixels) return;
+    }
+    Scrollable.ensureVisible(chipContext);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
       child: ListView.separated(
+        controller: _controller,
         padding: EdgeInsets.zero,
-        itemCount: tabs.length,
+        itemCount: widget.tabs.length,
         separatorBuilder: (_, _) =>
             const SizedBox(height: MediaBrowsingMetrics.chipGap),
         itemBuilder: (context, index) {
-          final tab = tabs[index];
+          final tab = widget.tabs[index];
           return SizedBox(
+            key: _keyFor(tab.id),
             width: double.infinity,
             child: CategoryFilterChip(
               label: tab.name,
-              isSelected: selectedId == tab.id,
-              onTap: () => onSelected(tab.id),
+              isSelected: widget.selectedId == tab.id,
+              onTap: () => widget.onSelected(tab.id),
             ),
           );
         },

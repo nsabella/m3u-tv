@@ -892,6 +892,7 @@ class ScrollbarGridView extends StatefulWidget {
     required this.itemBuilder,
     required this.gridDelegate,
     this.padding = const EdgeInsets.all(MediaBrowsingMetrics.contentPadding),
+    this.controller,
     super.key,
   });
 
@@ -900,12 +901,18 @@ class ScrollbarGridView extends StatefulWidget {
   final SliverGridDelegate gridDelegate;
   final EdgeInsetsGeometry padding;
 
+  /// External controller (FORK: Movies/Series drive it to reveal a specific
+  /// row when returning from Search). Owned by the caller when given.
+  final ScrollController? controller;
+
   @override
   State<ScrollbarGridView> createState() => _ScrollbarGridViewState();
 }
 
 class _ScrollbarGridViewState extends State<ScrollbarGridView> {
-  final ScrollController _controller = ScrollController();
+  ScrollController? _ownedController;
+  ScrollController get _controller =>
+      widget.controller ?? (_ownedController ??= ScrollController());
   bool _deferImageLoading = false;
 
   // `ScrollPosition.recommendDeferredLoading` only ever reports true for a
@@ -923,7 +930,7 @@ class _ScrollbarGridViewState extends State<ScrollbarGridView> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ownedController?.dispose();
     super.dispose();
   }
 
@@ -2120,6 +2127,7 @@ class MediaPreviewCard extends StatefulWidget {
     this.autofocus = false,
     this.cardWidth,
     this.keepAlive = true,
+    this.focusNode,
     super.key,
   });
 
@@ -2134,6 +2142,11 @@ class MediaPreviewCard extends StatefulWidget {
   /// pass false: those lists can run to thousands of items, where keeping every
   /// scrolled-past card mounted is an unbounded memory cost.
   final bool keepAlive;
+
+  /// External focus node for the card (FORK: lets Movies/Series focus a
+  /// specific card when returning from Search). DpadInkWell otherwise
+  /// manages its own.
+  final FocusNode? focusNode;
 
   @override
   State<MediaPreviewCard> createState() => _MediaPreviewCardState();
@@ -2166,6 +2179,8 @@ class _MediaPreviewCardState extends State<MediaPreviewCard>
       width: width,
       child: DpadInkWell(
         autofocus: widget.autofocus,
+        // FORK: external node from the caller (reveal-from-Search focus).
+        focusNode: widget.focusNode,
         onTap: item.onTap,
         onLongTap: item.onLongTap,
         color: colorScheme.surfaceContainerHigh,

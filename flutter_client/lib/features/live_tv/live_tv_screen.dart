@@ -14,6 +14,7 @@ import 'package:m3u_tv/features/multiview/multiview_controller.dart';
 import 'package:m3u_tv/features/multiview/multiview_manage_dialog.dart';
 import 'package:m3u_tv/features/multiview/multiview_screen.dart';
 import 'package:m3u_tv/features/player/player_source_settings.dart';
+import 'package:m3u_tv/features/search/search_return.dart'; // FORK
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/navigation/app_router.dart'
     show PlayerArgs, buildPlaybackOrchestrator;
@@ -185,7 +186,8 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
     with
         SingleTickerProviderStateMixin,
         WidgetsBindingObserver,
-        CategoryOpenRequestListener {
+        CategoryOpenRequestListener,
+        SearchReturnRevealListener {
   static const _favoritesCategoryId = '__FAVORITES__';
   String? _selectedCategory;
 
@@ -260,6 +262,11 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
   // _onWindowChanged once the rows arrive.
   PlayerNowPlaying? _pendingGuideReveal;
 
+  // FORK: a Back-from-Search jump that arrived before this screen could show
+  // it (layout still loading, branch not yet visible) is retried from
+  // _applyPendingSearchReturnReveal (see features/search/search_return.dart).
+  PlayerNowPlaying? _pendingSearchReturnReveal;
+
   // Lets LiveTvScreen reach the guide's cursor-aware focusChannelColumn /
   // handleBack directly (see _handleBackFromEpg and the nav strip's
   // onGridEdgeEnter below) instead of a plain FocusScopeNode.requestFocus(),
@@ -285,10 +292,15 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
     WidgetsBinding.instance.addObserver(this);
     _window.addListener(_onWindowChanged);
     listenForCategoryRequests();
+    listenForSearchReturnReveals();
   }
 
   @override
   String get categoryRoute => RouteNames.liveTv;
+
+  // FORK: this screen answers Back-from-Search for live channels.
+  @override
+  String get revealRoute => RouteNames.liveTv;
 
   /// Home's View all on a category row: that category, with no search
   /// narrowing it further.
@@ -343,7 +355,15 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
   }
 
   void _onTickerModeChanged() {
-    if (!_isTabVisible) _stopPreview();
+    if (!_isTabVisible) {
+      _stopPreview();
+      return;
+    }
+    // FORK: a Back-from-Search reveal may have waited for this branch to
+    // become visible. Post-frame: TickerMode flips during build/layout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyPendingSearchReturnReveal();
+    });
   }
 
   bool get _isTabVisible => _tickerModeNotifier?.value.enabled ?? true;
@@ -562,6 +582,40 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
     });
   }
 
+  // FORK: Back on the Search screen returns here with the watched channel
+  // selected in the guide (see features/search/search_return.dart). Stashed
+  // until the screen can show it: the branch may have just been navigated to,
+  // and the layout/window may still be loading.
+  @override
+  void revealSearchReturn(SearchReturnTarget target) {
+    if (target is! LiveSearchReturn) return;
+    _pendingSearchReturnReveal = PlayerNowPlaying(channel: target.channel);
+    _applyPendingSearchReturnReveal();
+  }
+
+  void _applyPendingSearchReturnReveal() {
+    final pending = _pendingSearchReturnReveal;
+    if (pending == null || !mounted || !_windowReady || !_isTabVisible) {
+      return;
+    }
+    _pendingSearchReturnReveal = null;
+    // A deliberate jump shows the guide even when the saved layout is List
+    // or Logo Grid. Only this screen's in-memory mode changes - the persisted
+    // preference is left alone.
+    if (_viewMode != _ViewMode.epgGrid) {
+      setState(() => _viewMode = _ViewMode.epgGrid);
+    }
+    // The guide only re-selects with no Live TV search replacing it.
+    if (_query.isNotEmpty || _appliedQuery.isNotEmpty) {
+      setState(() {
+        _query = '';
+        _appliedQuery = '';
+      });
+      _showSearchController.onQueryChanged('', widget.onSearchShows);
+    }
+    unawaited(_revealNowPlayingInGuide(pending));
+  }
+
   void _onShowSearchChanged() {
     if (mounted) setState(() {});
   }
@@ -687,6 +741,8 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
       _epgPreviewDelay = loaded.epgPreviewDelay;
     });
     await _syncPreviewPlayer();
+    // FORK: a reveal requested while a settings change was reloading.
+    _applyPendingSearchReturnReveal();
   }
 
   Future<
@@ -730,6 +786,8 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen>
       if (mounted) {
         _windowReady = true;
         _reconfigureWindow();
+        // FORK: a reveal requested while the layout was still loading.
+        _applyPendingSearchReturnReveal();
       }
     }
   }

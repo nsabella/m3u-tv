@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m3u_tv/features/search/search_return.dart';
 import 'package:m3u_tv/features/series/series_screen.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/providers/app_providers.dart';
@@ -89,6 +90,92 @@ void main() {
 
       expect(find.text('Breaking Bad'), findsOneWidget);
       expect(find.text('Stranger Things'), findsOneWidget);
+    });
+
+    group('Back from Search', () {
+      ProviderContainer container(WidgetTester tester) =>
+          ProviderScope.containerOf(tester.element(find.byType(SeriesScreen)));
+
+      bool cardHasFocus(WidgetTester tester, String name) {
+        final card = find.ancestor(
+          of: find.text(name),
+          matching: find.byType(DpadInkWell),
+        );
+        return tester.widget<DpadInkWell>(card).focusNode?.hasFocus ?? false;
+      }
+
+      testWidgets('reveals the watched series in its group', (tester) async {
+        final repo = await _buildRepo(tester, testSeriesList);
+        await tester.pumpWidget(
+          _TestApp(catalogRepository: repo, categories: testCategories),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Breaking Bad'), findsOneWidget);
+
+        container(tester).read(searchReturnRevealProvider.notifier).state =
+            const SeriesSearchReturn(2);
+        await tester.pumpAndSettle();
+
+        // Stranger Things is in Sci-Fi (31).
+        expect(find.text('Stranger Things'), findsOneWidget);
+        expect(find.text('Breaking Bad'), findsNothing);
+        expect(cardHasFocus(tester, 'Stranger Things'), isTrue);
+        expect(container(tester).read(searchReturnRevealProvider), isNull);
+      });
+
+      testWidgets('falls back to All when the group is gone', (tester) async {
+        final repo = await _buildRepo(tester, testSeriesList);
+        await tester.pumpWidget(
+          _TestApp(
+            catalogRepository: repo,
+            categories: const <Category>[],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        container(tester).read(searchReturnRevealProvider.notifier).state =
+            const SeriesSearchReturn(2);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Breaking Bad'), findsOneWidget);
+        expect(find.text('Stranger Things'), findsOneWidget);
+      });
+
+      testWidgets('pending on mount is applied', (tester) async {
+        final repo = await _buildRepo(tester, testSeriesList);
+        await tester.pumpWidget(
+          _TestApp(
+            catalogRepository: repo,
+            categories: testCategories,
+            revealRequest: const SeriesSearchReturn(2),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Stranger Things'), findsOneWidget);
+        expect(find.text('Breaking Bad'), findsNothing);
+        expect(cardHasFocus(tester, 'Stranger Things'), isTrue);
+        expect(container(tester).read(searchReturnRevealProvider), isNull);
+      });
+
+      testWidgets("ignores another screen's request", (tester) async {
+        final repo = await _buildRepo(tester, testSeriesList);
+        await tester.pumpWidget(
+          _TestApp(catalogRepository: repo, categories: testCategories),
+        );
+        await tester.pumpAndSettle();
+
+        container(tester).read(searchReturnRevealProvider.notifier).state =
+            const VodSearchReturn(1);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Breaking Bad'), findsOneWidget);
+        expect(find.text('Stranger Things'), findsOneWidget);
+        expect(
+          container(tester).read(searchReturnRevealProvider),
+          isA<VodSearchReturn>(),
+        );
+      });
     });
 
     testWidgets(
@@ -680,6 +767,7 @@ class _TestApp extends StatelessWidget {
     this.viewSettingsService,
     this.favoritesService,
     this.categoriesState,
+    this.revealRequest,
   });
 
   final CatalogRepository catalogRepository;
@@ -693,6 +781,9 @@ class _TestApp extends StatelessWidget {
   /// When set, the categories come from here, so a test can swap them while
   /// the screen stays mounted (a catalog reload).
   final StateProvider<List<Category>>? categoriesState;
+
+  /// A Back-from-Search reveal already pending when the screen is built.
+  final SearchReturnTarget? revealRequest;
 
   @override
   Widget build(BuildContext context) {
@@ -708,6 +799,8 @@ class _TestApp extends StatelessWidget {
         ),
         catalogRepositoryProvider.overrideWith((_) => catalogRepository),
         viewSettingsServiceProvider.overrideWith((_) => service),
+        if (revealRequest != null)
+          searchReturnRevealProvider.overrideWith((_) => revealRequest),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,

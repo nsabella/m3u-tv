@@ -14,6 +14,7 @@ import 'package:m3u_tv/features/epg/epg_preview_player.dart';
 import 'package:m3u_tv/features/home/home_spotlight_hero.dart';
 import 'package:m3u_tv/features/player/playback_controls.dart';
 import 'package:m3u_tv/features/player/player_screen.dart';
+import 'package:m3u_tv/features/search/search_return.dart';
 import 'package:m3u_tv/features/vod/vod_details_screen.dart';
 import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/navigation/app_router.dart';
@@ -37,6 +38,7 @@ import 'package:m3u_tv/services/viewer_service.dart';
 import 'package:m3u_tv/services/xtream_service.dart';
 import 'package:m3u_tv/shared/app_menu_dialog.dart';
 import 'package:m3u_tv/shared/dpad_ink_well.dart';
+import 'package:m3u_tv/shared/dpad_tab_bar.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:m3u_tv/shared/media_category_nav.dart';
 import 'package:m3u_tv/transcoding/transcoding.dart';
@@ -1333,6 +1335,126 @@ void main() {
     expect(find.text('Play movie'), findsNothing);
     expect(find.text('Route Movie'), findsWidgets);
   });
+
+  testWidgets(
+    'Back on Search returns to the live channel last played from it',
+    (tester) async {
+      final appState = _testAppState(xtreamService: _NavigationXtreamService());
+      addTearDown(appState.dispose);
+      await appState.connectXtream(
+        const UserCredentials(
+          server: 'http://example.com',
+          username: 'user',
+          password: 'pass',
+        ),
+      );
+
+      await tester.pumpWidget(
+        _TestApp(deviceType: DeviceType.tv, appState: appState),
+      );
+      await _pumpAppFrame(tester);
+      await tester.tap(_sidebarText('Search'));
+      await _pumpAppFrame(tester);
+      await tester.enterText(find.byType(TextField), 'Route');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Route News').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Player route: Route News'), findsOneWidget);
+
+      final app = tester.state<_TestAppState>(find.byType(_TestApp));
+      // First Back closes the player and lands back on Search.
+      expect(await app.dispatchRouterBack(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Player route: Route News'), findsNothing);
+
+      // The second Back returns to the guide on that channel.
+      expect(await app.dispatchRouterBack(), isTrue);
+      await tester.pumpAndSettle();
+      final shell = tester.widget<AppShell>(find.byType(AppShell));
+      expect(
+        shell.navigationShell.currentIndex,
+        RouteNames.mainRoutes.indexOf(RouteNames.liveTv),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      expect(container.read(searchReturnTargetProvider), isNull);
+    },
+  );
+
+  testWidgets(
+    'Back on Search returns to the movie last played from it',
+    (tester) async {
+      final appState = _testAppState(xtreamService: _NavigationXtreamService());
+      addTearDown(appState.dispose);
+      await appState.connectXtream(
+        const UserCredentials(
+          server: 'http://example.com',
+          username: 'user',
+          password: 'pass',
+        ),
+      );
+
+      await tester.pumpWidget(
+        _TestApp(deviceType: DeviceType.phone, appState: appState),
+      );
+      await _pumpAppFrame(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('Search'),
+        ),
+      );
+      await _pumpAppFrame(tester);
+      await tester.enterText(find.byType(TextField), 'Route');
+      await tester.pumpAndSettle();
+      // The Movies tab puts the poster grid at the top of the content area,
+      // within the small test viewport.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DpadTabBar),
+          matching: find.text('Movies'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Route Movie').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Play movie'), findsOneWidget);
+
+      await tester.tap(find.text('Play movie'));
+      await tester.pumpAndSettle();
+      expect(find.text('Player route: Route Movie'), findsOneWidget);
+
+      final app = tester.state<_TestAppState>(find.byType(_TestApp));
+      // Playing from a top-level detail route pops that route (see
+      // _playOnTopLevelRoute), so the first Back only closes the player and
+      // Search is left underneath.
+      expect(await app.dispatchRouterBack(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Player route: Route Movie'), findsNothing);
+      expect(find.text('Play movie'), findsNothing);
+      expect(
+        tester
+            .widget<AppShell>(find.byType(AppShell))
+            .navigationShell
+            .currentIndex,
+        RouteNames.mainRoutes.indexOf(RouteNames.search),
+      );
+
+      // The next Back returns to the Movies screen.
+      expect(await app.dispatchRouterBack(), isTrue);
+      await tester.pumpAndSettle();
+      final shell = tester.widget<AppShell>(find.byType(AppShell));
+      expect(
+        shell.navigationShell.currentIndex,
+        RouteNames.mainRoutes.indexOf(RouteNames.vod),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      expect(container.read(searchReturnTargetProvider), isNull);
+    },
+  );
 
   testWidgets(
     'Router back dispatch preserves root double-back exit off Android',
