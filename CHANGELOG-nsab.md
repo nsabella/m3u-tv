@@ -1,0 +1,80 @@
+# m3u-tv fork (nsab) changelog
+
+Fork releases are versioned `<upstream version>-nsab.<n>` and published on
+`nsabella/m3u-tv`. Installed builds update from that repo's release feed.
+
+## v1.4.0-nsab.3 (unreleased)
+
+### Added
+- **Quality badges**: resolution (SD / HD / FHD / 4K tier on live, exact
+  `1920×1080` on VOD/series), frame rate, and audio layout (Mono / Stereo /
+  5.1 / 7.1) shown on the player. Values come from what the player actually
+  detects, not provider metadata; for live HLS, where the container declares
+  no frame rate, the frame rate is measured a few seconds after playback
+  starts.
+- **Guide follows the player**: closing the full-screen player selects the
+  channel that was playing in the EPG guide (its current programme for live,
+  the replayed slot for catchup), switching to the channel's group when the
+  row isn't visible. Favourited channels land on the Favorites tab.
+- **Back from Search returns to what you were watching**: after backing out of
+  the player into Search, a second Back jumps to the last-played content —
+  live opens the guide on that channel in its group; a movie or series opens
+  its screen on the item's category, scrolled to and focused.
+- **The group strip scrolls to programmatic selections**, so returning from the
+  player or Search never leaves the selected group hidden off-screen.
+- **Hold Back expands the preview full screen** from the guide grid, from the
+  group strip, and from the main menu (hold ≥ 0.5 s while the preview is
+  playing; a short press behaves as before).
+
+### Fixed
+- Short Back did nothing while the guide's channel context menu was open
+  (the hold-Back echo guard stamped a shortcut source even when the press was
+  refused by the dialog, so the platform Back was dropped as an echo).
+- Holding Up/Down in the sidebar group list could jump focus out of the groups
+  onto Sort / EPG / Search and stop the list scrolling. The group list is now
+  its own d-pad region: the engine scrolls the lazily built list and retries
+  instead of leaving it, only handing focus to the actions above at the true
+  top.
+
+## v1.4.0-nsab.2 (2026-12-06)
+
+### Added
+- **Hold Back to expand the preview full screen**: TiviMate-style gesture in
+  the timeline guide. Holding Back while the preview pane is playing opens
+  that channel without restarting it; a short Back press is unchanged.
+- **Fork-aware versioning and update feed**: releases use the
+  `x.y.z-nsab.N` scheme and the in-app updater compares fork releases
+  correctly (`nsab.2` vs `nsab.10`, and upstream releases of the same base
+  never trigger a downgrade prompt).
+
+### Changed
+- Internal: POST-redirect handling and catchup auto-extend moved into their
+  own files with unit tests (no behaviour change).
+
+## v1.4.0-nsab.1 (2026-12-05)
+
+First fork release, based on upstream 1.4.0.
+
+### Added
+- **In-app self-update** from the fork's GitHub releases, including a
+  version-less download for Fire TV's Downloader.
+- **Catchup for the currently-airing show**: the show airing right now can be
+  replayed from the catchup list and the EPG details sheet, clamped to the
+  aired portion. Playback auto-extends as the archive grows until it covers
+  the whole show.
+- **Household defaults**: 6-hour EPG refresh (instead of 30 minutes), timeline
+  guide layout, logo-and-title channel column, and click-to-preview.
+
+### Fixed
+- **DVR scheduling failed through an HTTPS proxy**: dart:io drops the body of
+  a POST on a redirect, so Xtream POSTs now follow redirects manually,
+  replaying method, headers and body (and refusing cross-host hops, since
+  credentials live in the query string).
+- **Catchup replay showed "Source error"** on Android TV / Fire TV: Media3
+  inferred progressive MPEG-TS from the `.ts` URI and parsed the HLS playlist
+  as video. Catchup sources now force the HLS MIME type.
+
+### Changed
+- The Go-To Channels group is hidden from the category tabs (its channels
+  stay in All Channels and Favorites).
+- `minSdk` raised to 25 for Fire OS 6 devices; upstream keeps 26.
