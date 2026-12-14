@@ -1,4 +1,7 @@
+import 'package:dpad/dpad.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:m3u_tv/shared/app_button.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:m3u_tv/shared/media_category_nav.dart';
 import 'package:material_ui/material_ui.dart';
@@ -221,6 +224,134 @@ void main() {
         expect(selected, '20');
       },
     );
+  });
+
+  group('MediaCategoryNav strip d-pad navigation', () {
+    List<CategoryTabData> manyTabs() => [
+      const CategoryTabData(id: '', name: 'All'),
+      for (var i = 0; i < 60; i++)
+        CategoryTabData(id: 'g$i', name: 'Group $i'),
+    ];
+
+    // Mirrors Live TV's strip: the group list sits below the search field and
+    // the EPG / Multiview / Sort actions, all inside one DpadRegion.
+    Widget buildNavWithDpad(List<CategoryTabData> tabs, {String selectedId = ''}) {
+      return MaterialApp(
+        theme: ThemeData.dark(useMaterial3: true),
+        builder: Dpad.wrap(),
+        home: Scaffold(
+          body: MediaCategoryNav(
+            useSidebarLayout: true,
+            query: '',
+            onQueryChanged: (_) {},
+            searchHint: 'Search...',
+            tabs: tabs,
+            selectedId: selectedId,
+            onSelected: (_) {},
+            filterButtonLabel: 'Filter',
+            filterScreenTitle: 'Categories',
+            leading: AppButton(label: 'EPG', onPressed: () {}),
+            trailing: AppButton(label: 'Multiview', onPressed: () {}),
+            extraActions: [AppButton(label: 'Sort', onPressed: () {})],
+          ),
+        ),
+      );
+    }
+
+    FocusNode focusableNode(WidgetTester tester, String label) => tester
+        .widget<DpadFocusable>(
+          find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byType(DpadFocusable),
+              )
+              .first,
+        )
+        .focusNode!;
+
+    String describeFocus() {
+      final focused = FocusManager.instance.primaryFocus;
+      if (focused == null) return '<none>';
+      final context = focused.context;
+      if (context == null) return '<detached>';
+      final chip = context.findAncestorWidgetOfExactType<CategoryFilterChip>();
+      if (chip != null) return 'chip:${chip.label}';
+      final button = context.findAncestorWidgetOfExactType<AppButton>();
+      if (button != null) return 'button:${button.label}';
+      return 'other:${context.widget.runtimeType}';
+    }
+
+    /// Lands focus on [label]'s group after revealing it, and waits for the
+    /// reveal animation to finish.
+    Future<FocusNode> focusGroup(
+      WidgetTester tester,
+      List<CategoryTabData> tabs,
+      String label, {
+      required String id,
+    }) async {
+      await tester.pumpWidget(buildNavWithDpad(tabs));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(buildNavWithDpad(tabs, selectedId: id));
+      await tester.pumpAndSettle();
+      final node = focusableNode(tester, label)..requestFocus();
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, same(node));
+      return node;
+    }
+
+    testWidgets('rapid Up presses stay inside the group list', (tester) async {
+      final tabs = manyTabs();
+      final start = await focusGroup(tester, tabs, 'Group 20', id: 'g20');
+
+      // A held D-pad delivers several repeats between frames (more of them
+      // when the preview player is dragging the frame rate down). Focus must
+      // walk or scroll the list and never leak to the actions above it just
+      // because the next chip is not built yet.
+      final escapes = <String>[];
+      for (var i = 0; i < 15; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        final described = describeFocus();
+        if (!described.startsWith('chip:')) escapes.add('$i -> $described');
+      }
+      expect(escapes, isEmpty, reason: 'focus escaped the category list');
+      expect(FocusManager.instance.primaryFocus, isNot(same(start)));
+
+      // Let any in-flight lazy-list scroll retry land; it must stay on chips.
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(describeFocus(), startsWith('chip:'));
+    });
+
+    testWidgets('Up at the first group reaches the actions above', (
+      tester,
+    ) async {
+      final tabs = manyTabs();
+      await tester.pumpWidget(buildNavWithDpad(tabs));
+      await tester.pumpAndSettle();
+      // 'All' is the first chip, already built at the top of the strip.
+      final node = focusableNode(tester, 'All')..requestFocus();
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, same(node));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+
+      expect(describeFocus(), isNot(startsWith('chip:')));
+    });
+
+    testWidgets('Down from the actions enters the group list', (tester) async {
+      await tester.pumpWidget(buildNavWithDpad(manyTabs()));
+      await tester.pumpAndSettle();
+      final sort = focusableNode(tester, 'Sort')..requestFocus();
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, same(sort));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+
+      expect(describeFocus(), startsWith('chip:'));
+    });
   });
 
   group('MediaCategoryFilterScreen', () {

@@ -192,6 +192,11 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
           memoryKey: '${widget.memoryKeyPrefix}/strip',
           horizontalEdge: DpadEdgeBehavior.stop,
           verticalEdge: DpadEdgeBehavior.stop,
+          // The category list below is its own region. Down has to cross into
+          // it rather than being stopped at this region's bottom edge.
+          // FORK: re-check on upstream merges (see the category-list region
+          // below; the two hunks work as a pair).
+          downEdge: DpadEdgeBehavior.leave,
           onEdge: _handleStripEdge,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -229,10 +234,29 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
                 if (widget.tabs.isNotEmpty) ...[
                   const SizedBox(height: MediaBrowsingMetrics.itemGap),
                   Expanded(
-                    child: VerticalCategoryList(
-                      tabs: widget.tabs,
-                      selectedId: widget.selectedId,
-                      onSelected: widget.onSelected,
+                    // FORK: re-check on upstream merges (with the strip's
+                    // `downEdge: leave` above).
+                    //
+                    // Its own region: with the actions and search field in
+                    // the strip's region, a held Up that outran the list's
+                    // lazy building made the traversal policy pick the
+                    // actions above (Sort / EPG / search) as the nearest
+                    // in-region candidate - focus jumped out of the groups
+                    // and the list stopped scrolling. Inside a region the
+                    // engine scrolls the list and retries instead, so Up/Down
+                    // stay on the chips; only at the true top does `leave`
+                    // hand focus back up to the strip's actions.
+                    child: DpadRegion(
+                      memoryKey: '${widget.memoryKeyPrefix}/strip/categories',
+                      horizontalEdge: DpadEdgeBehavior.stop,
+                      verticalEdge: DpadEdgeBehavior.stop,
+                      upEdge: DpadEdgeBehavior.leave,
+                      onEdge: _handleStripEdge,
+                      child: VerticalCategoryList(
+                        tabs: widget.tabs,
+                        selectedId: widget.selectedId,
+                        onSelected: widget.onSelected,
+                      ),
                     ),
                   ),
                 ],
