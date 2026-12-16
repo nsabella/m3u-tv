@@ -13,9 +13,9 @@ import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/epg_service.dart';
 import 'package:m3u_tv/services/view_settings_service.dart';
 import 'package:m3u_tv/shared/channel_rows.dart';
-import 'package:m3u_tv/shared/draggable_text.dart';
 import 'package:m3u_tv/shared/hover_scroll_arrows.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
+import 'package:m3u_tv/shared/marquee_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../fixtures/list_channel_rows.dart';
@@ -198,7 +198,7 @@ void main() {
         ChannelColumnLayout.logoAndTitle,
         ChannelColumnLayout.titleOnly,
       ]) {
-        testWidgets('$layout gives the title the full width and a drag', (
+        testWidgets('$layout gives the title the full width, on one line', (
           tester,
         ) async {
           await pumpGuide(
@@ -211,28 +211,35 @@ void main() {
 
           final title = find.ancestor(
             of: find.text(longName.name),
-            matching: find.byType(DraggableText),
+            matching: find.byType(MarqueeText),
           );
           expect(title, findsOneWidget);
           // Beside the number it had about half the column
           expect(tester.getSize(title).width, greaterThan(70));
-          expect(find.text('1234'), findsOneWidget);
           expect(
-            tester.getTopLeft(find.text('1234')).dy,
+            tester
+                .widget<Text>(
+                  find.descendant(of: title, matching: find.byType(Text)),
+                )
+                .maxLines,
+            1,
+          );
+          // Its place in the list, not its provider channel number.
+          expect(find.text('1'), findsOneWidget);
+          expect(find.text('1234'), findsNothing);
+          expect(
+            tester.getTopLeft(find.text('1')).dy,
             lessThan(tester.getTopLeft(find.text(longName.name)).dy),
           );
-
-          final scrollable = tester.state<ScrollableState>(
-            find.descendant(of: title, matching: find.byType(Scrollable)),
-          );
-          expect(scrollable.position.pixels, 0);
-          await tester.drag(title, const Offset(-60, 0));
-          await tester.pump();
-          expect(scrollable.position.pixels, greaterThan(0));
+          // The guide opens with the cursor on the channel cell, so the
+          // marquee is allowed to scroll the overflow into view.
+          expect(tester.widget<MarqueeText>(title).active, isTrue);
         });
       }
 
-      testWidgets('a wide layout is unchanged', (tester) async {
+      testWidgets('a wide layout also keeps the title to one line', (
+        tester,
+      ) async {
         await pumpGuide(
           tester,
           channels: const [longName],
@@ -240,8 +247,62 @@ void main() {
           channelColumnLayout: ChannelColumnLayout.logoAndTitle,
         );
 
-        expect(find.byType(DraggableText), findsNothing);
+        final title = find.ancestor(
+          of: find.text(longName.name),
+          matching: find.byType(MarqueeText),
+        );
+        expect(title, findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(
+                find.descendant(of: title, matching: find.byType(Text)),
+              )
+              .maxLines,
+          1,
+        );
       });
+    });
+
+    testWidgets('rows are numbered by their place in the list', (tester) async {
+      const channels = [
+        Channel(
+          id: 1,
+          channelNumber: 55,
+          name: 'First',
+          streamUrl: 'https://streams.example/live/1.m3u8',
+        ),
+        Channel(
+          id: 2,
+          channelNumber: 66,
+          name: 'Second',
+          streamUrl: 'https://streams.example/live/2.m3u8',
+        ),
+        Channel(
+          id: 3,
+          name: 'Third',
+          streamUrl: 'https://streams.example/live/3.m3u8',
+        ),
+      ];
+      await pumpGuide(
+        tester,
+        channels: channels,
+        epgService: EpgService(),
+        channelColumnLayout: ChannelColumnLayout.logoAndTitle,
+      );
+
+      final channelCells = find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == '_ChannelCell',
+      );
+      for (final number in ['1', '2', '3']) {
+        expect(
+          find.descendant(of: channelCells, matching: find.text(number)),
+          findsOneWidget,
+          reason: 'row $number is numbered by position',
+        );
+      }
+      // The provider's channel numbers are not shown in the guide.
+      expect(find.text('55'), findsNothing);
+      expect(find.text('66'), findsNothing);
     });
 
     testWidgets('a row still loading renders a placeholder and asks for it', (

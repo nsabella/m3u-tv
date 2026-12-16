@@ -22,11 +22,11 @@ import 'package:m3u_tv/shared/catchup_badge.dart';
 import 'package:m3u_tv/shared/channel_rows.dart';
 import 'package:m3u_tv/shared/day_toolbar.dart';
 import 'package:m3u_tv/shared/dpad_tab_bar.dart' show isDesktopPlatform;
-import 'package:m3u_tv/shared/draggable_text.dart';
 import 'package:m3u_tv/shared/epg_icon_pill.dart';
 import 'package:m3u_tv/shared/gradient_border_effect.dart';
 import 'package:m3u_tv/shared/hover_scroll_arrows.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
+import 'package:m3u_tv/shared/marquee_text.dart';
 import 'package:m3u_tv/shared/recording_dot.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -1872,6 +1872,9 @@ class _GuideRowState extends State<_GuideRow> {
               child: RepaintBoundary(
                 child: _ChannelCell(
                   channel: widget.channel,
+                  // The guide lists one tab's channels in display order, so
+                  // the row's place is its number within that tab.
+                  sortNumber: widget.index + 1,
                   layout: widget.columnLayout,
                   compact: m.compact,
                   isRecording: widget.isRecording,
@@ -2401,6 +2404,7 @@ class _EmptyRowCell extends StatelessWidget {
 class _ChannelCell extends StatelessWidget {
   const _ChannelCell({
     required this.channel,
+    required this.sortNumber,
     required this.layout,
     required this.compact,
     required this.isRecording,
@@ -2411,6 +2415,11 @@ class _ChannelCell extends StatelessWidget {
   });
 
   final Channel channel;
+
+  /// The row's position in the list the guide is showing (all channels,
+  /// favourites or one group), starting at 1, rather than the provider's
+  /// channel number.
+  final int sortNumber;
   final ChannelColumnLayout layout;
   final bool compact;
   final bool isRecording;
@@ -2460,7 +2469,7 @@ class _ChannelCell extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final scale = FontSizeScope.scaleOf(context);
-    final number = channel.channelNumber;
+    final number = sortNumber;
     final numberStyle = theme.textTheme.labelMedium?.copyWith(
       color: focused ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
       fontWeight: FontWeight.w600,
@@ -2479,38 +2488,43 @@ class _ChannelCell extends StatelessWidget {
         ),
       ),
       // A phone's column is too narrow to spare the number its own slot: it
-      // shares a line above the title, which gets the full width and a drag
-      // to read the rest.
+      // shares a line above the title, which gets the full width and a
+      // marquee to read the rest.
       ChannelColumnLayout.logoAndTitle when compact => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Row(
             children: [
-              if (number != null) ...[
-                Text('$number', style: numberStyle),
-                const SizedBox(width: 6),
-              ],
+              Text('$number', style: numberStyle),
+              const SizedBox(width: 6),
               _logoWithRecordingDot(colorScheme, 26 * scale),
             ],
           ),
           const SizedBox(height: 3),
-          DraggableText(channel.name, style: theme.textTheme.labelSmall),
+          MarqueeText(
+            channel.name,
+            style: theme.textTheme.labelSmall,
+            active: rowActive || focused,
+          ),
         ],
       ),
       ChannelColumnLayout.titleOnly when compact => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (number != null || isRecording)
-            Row(
-              children: [
-                if (number != null) Text('$number', style: numberStyle),
-                if (number != null && isRecording) const SizedBox(width: 6),
-                if (isRecording) RecordingDot(color: colorScheme.error),
-              ],
-            ),
-          DraggableText(channel.name, style: nameStyle),
+          Row(
+            children: [
+              Text('$number', style: numberStyle),
+              if (isRecording) const SizedBox(width: 6),
+              if (isRecording) RecordingDot(color: colorScheme.error),
+            ],
+          ),
+          MarqueeText(
+            channel.name,
+            style: nameStyle,
+            active: rowActive || focused,
+          ),
         ],
       ),
       ChannelColumnLayout.logoAndTitle => Row(
@@ -2518,11 +2532,10 @@ class _ChannelCell extends StatelessWidget {
           _logoWithRecordingDot(colorScheme, 40 * scale),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
+            child: MarqueeText(
               channel.name,
               style: nameStyle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+              active: rowActive || focused,
             ),
           ),
         ],
@@ -2534,11 +2547,10 @@ class _ChannelCell extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Expanded(
-            child: Text(
+            child: MarqueeText(
               channel.name,
               style: nameStyle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+              active: rowActive || focused,
             ),
           ),
         ],
@@ -2576,9 +2588,7 @@ class _ChannelCell extends StatelessWidget {
               Positioned.fill(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                    number != null &&
-                            !numberInContent &&
-                            layout != ChannelColumnLayout.logoOnly
+                    !numberInContent && layout != ChannelColumnLayout.logoOnly
                         ? 40 * scale
                         : 8,
                     6,
@@ -2588,7 +2598,7 @@ class _ChannelCell extends StatelessWidget {
                   child: content,
                 ),
               ),
-              if (number != null && !numberInContent)
+              if (!numberInContent)
                 Positioned(
                   left: 8,
                   top: layout == ChannelColumnLayout.logoOnly ? 4 : 0,
