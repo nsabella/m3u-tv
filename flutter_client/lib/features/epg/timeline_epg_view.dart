@@ -575,7 +575,9 @@ class TimelineEpgViewState extends State<TimelineEpgView> {
     final pxPerMinute = (programWidth / (compact ? 90 : 180)).clamp(4.0, 8.0);
     return _GuideMetrics(
       compact: compact,
-      rowHeight: (compact ? 64.0 : 76.0) * scale,
+      // Programme cells are title-only, so TV rows stay one text line tall.
+      // The phone layout keeps its stacked number/logo/name cell.
+      rowHeight: (compact ? 64.0 : 38.0) * scale,
       rulerHeight: (compact ? 32.0 : 40.0) * scale,
       channelColumnWidth: channelColumnWidth,
       pxPerMinute: pxPerMinute.roundToDouble(),
@@ -1913,7 +1915,7 @@ class _StickyCellText extends SingleChildRenderObjectWidget {
   });
 
   static const double _minVisibleWidth = 72;
-  static const double _verticalPadding = 4;
+  static const double _verticalPadding = 2;
 
   final ScrollController controller;
   final double cellLeft;
@@ -2132,7 +2134,6 @@ class _ProgramCell extends StatelessWidget {
         : colorScheme.onSurface;
 
     final showText = width >= 28;
-    final showSecondLine = width >= 90;
     final showBadges = width >= 64;
 
     final title = program.isPlaceholder ? l10n.epgNoData : program.displayTitle;
@@ -2145,13 +2146,6 @@ class _ProgramCell extends StatelessWidget {
               fontWeight: isLive || focused ? FontWeight.w600 : FontWeight.w500,
               fontStyle: program.isPlaceholder ? FontStyle.italic : null,
             );
-    final episode = program.isPlaceholder
-        ? null
-        : epgEpisodeLabel(l10n, program);
-    final secondLine = [
-      epgTimeLabel(context, program.start),
-      ?episode,
-    ].join('  ·  ');
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -2216,37 +2210,12 @@ class _ProgramCell extends StatelessWidget {
                                   ),
                                 ),
                               ],
+                              if (showBadges && program.isNew) ...[
+                                const SizedBox(width: 6),
+                                _NewBadge(label: l10n.epgBadgeNew),
+                              ],
                             ],
                           ),
-                          if (showSecondLine && !program.isPlaceholder) ...[
-                            const SizedBox(height: 2),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    secondLine,
-                                    style:
-                                        (compact
-                                                ? theme.textTheme.bodySmall
-                                                : theme.textTheme.bodyMedium)
-                                            ?.copyWith(
-                                              color: dimmed
-                                                  ? colorScheme.onSurfaceVariant
-                                                        .withValues(alpha: 0.6)
-                                                  : colorScheme
-                                                        .onSurfaceVariant,
-                                            ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (program.isNew) ...[
-                                  const SizedBox(width: 6),
-                                  _NewBadge(label: l10n.epgBadgeNew),
-                                ],
-                              ],
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -2484,7 +2453,7 @@ class _ChannelCell extends StatelessWidget {
       ChannelColumnLayout.logoOnly => Center(
         child: _logoWithRecordingDot(
           colorScheme,
-          (compact ? 36 : 44) * scale,
+          (compact ? 36 : 32) * scale,
         ),
       ),
       // A phone's column is too narrow to spare the number its own slot: it
@@ -2529,7 +2498,7 @@ class _ChannelCell extends StatelessWidget {
       ),
       ChannelColumnLayout.logoAndTitle => Row(
         children: [
-          _logoWithRecordingDot(colorScheme, 40 * scale),
+          _logoWithRecordingDot(colorScheme, 32 * scale),
           const SizedBox(width: 10),
           Expanded(
             child: MarqueeText(
@@ -2591,9 +2560,9 @@ class _ChannelCell extends StatelessWidget {
                     !numberInContent && layout != ChannelColumnLayout.logoOnly
                         ? 40 * scale
                         : 8,
-                    6,
+                    compact ? 6 : 2,
                     8,
-                    6,
+                    compact ? 6 : 2,
                   ),
                   child: content,
                 ),
