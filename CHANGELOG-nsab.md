@@ -3,7 +3,29 @@
 Fork releases are versioned `<upstream version>-nsab.<n>` and published on
 `nsabella/m3u-tv`. Installed builds update from that repo's release feed.
 
-## v1.4.0-nsab.3 (unreleased)
+## v1.4.0-nsab.4 (2026-12-17)
+
+### Added
+- **Channel names scroll instead of wrapping**: in the EPG guide, a name too
+  long for its column stays on one line and marquees (after a short pause)
+  while its row is selected; other rows are ellipsized. Long names are no
+  longer cut off by wrapping to a second line.
+- **Guide numbers follow the list**: the EPG channel column shows each row's
+  position within the current tab — All Channels, Favorites, and every group
+  each start at 1 — instead of the provider's channel number.
+
+### Changed
+- **Shorter EPG rows**: programme cells now show only the title (the header
+  ruler already gives the times; episode details stay in the preview and
+  programme details), and TV guide rows are half their previous height. The
+  NEW badge moved next to the title so it remains visible.
+
+### Fixed
+- **No video on Fire OS 6 / Android 7.1 (API 25)**: the ExoPlayer video layer
+  could be composited behind the Flutter UI, playing audio with a black
+  screen. It is now raised above the UI layer, matching the mpv backend.
+
+## v1.4.0-nsab.3 (2026-12-14)
 
 ### Added
 - **Quality badges**: resolution (SD / HD / FHD / 4K tier on live, exact
