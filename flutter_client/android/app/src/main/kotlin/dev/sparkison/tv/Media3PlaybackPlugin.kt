@@ -120,6 +120,17 @@ class Media3PlaybackPlugin(
      */
     fun attachSurfaceView(playerId: String, viewContext: Context): SurfaceView {
         val surfaceView = SurfaceView(viewContext)
+        // Same z-order requirement as `MpvPlayerCore`'s SurfaceView (see its
+        // init block): a plain SurfaceView punches a hole and composites
+        // *underneath* its parent's own surface, so under Flutter's hybrid
+        // composition it renders but stays hidden behind Flutter's layer,
+        // showing as black. Android 10+ hides this because the engine lifts
+        // platform views with SurfaceControl there; on older devices (Fire OS
+        // 6 / Android 7.1, the fork's minSdk 25 floor) it does not, and the
+        // video is invisible with audio still playing. MediaOverlay rather
+        // than OnTop keeps the elevation scoped to this view's parent so
+        // Flutter overlays drawn above it still composite on top.
+        surfaceView.setZOrderMediaOverlay(true)
         surfaceViews[playerId] = surfaceView
         states[playerId]?.player?.setVideoSurfaceView(surfaceView)
         return surfaceView
