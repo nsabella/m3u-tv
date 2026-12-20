@@ -15,12 +15,14 @@ VodItem _vod(
   double? rating,
   String? year,
   int? addedAt,
+  Map<String, int> dynamicPositions = const {},
 }) => VodItem(
   id: id,
   name: name,
   streamUrl: 'http://host/movie/$id.mp4',
   containerExtension: 'mp4',
   categoryId: category,
+  dynamicPositions: dynamicPositions,
   rating: rating,
   year: year,
   addedAt: addedAt,
@@ -387,6 +389,72 @@ void main() {
 
       expect(await page(0), ['DDDD Third', 'AAAA Highest']);
       expect(await page(2), ['BBBB Mid', 'CCCC Unrated']);
+    });
+  });
+
+  // FORK: dynamic (TMDB) categories default to their own popularity rank.
+  group('dynamic category rank ordering', () {
+    const dynamicId = '900000007';
+
+    setUp(() async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [
+          // Insertion order is deliberately the reverse of rank order.
+          _vod(
+            1,
+            'Rank Two',
+            category: dynamicId,
+            dynamicPositions: {dynamicId: 2},
+          ),
+          _vod(
+            2,
+            'Rank Zero',
+            category: dynamicId,
+            dynamicPositions: {dynamicId: 0},
+          ),
+          _vod(
+            3,
+            'Rank One',
+            category: dynamicId,
+            dynamicPositions: {dynamicId: 1},
+          ),
+          _vod(4, 'Outside', category: '5'),
+        ],
+      );
+    });
+
+    Future<List<String>> names({String? dynamicRankCategoryId}) async {
+      final rows = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        categoryId: dynamicId,
+        dynamicRankCategoryId: dynamicRankCategoryId,
+        offset: 0,
+        limit: 50,
+      );
+      return rows.map((v) => v.name).toList();
+    }
+
+    test('default order inside a dynamic category is the TMDB rank', () async {
+      expect(await names(dynamicRankCategoryId: dynamicId), [
+        'Rank Zero',
+        'Rank One',
+        'Rank Two',
+      ]);
+    });
+
+    test('without a rank category the same rows keep insertion order', () async {
+      expect(await names(), ['Rank Two', 'Rank Zero', 'Rank One']);
+    });
+
+    test('a non-numeric rank category id is ignored, not interpolated', () async {
+      expect(await names(dynamicRankCategoryId: "900000007' OR 1=1 --"), [
+        'Rank Two',
+        'Rank Zero',
+        'Rank One',
+      ]);
     });
   });
 

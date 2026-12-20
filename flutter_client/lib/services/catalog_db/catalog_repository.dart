@@ -75,6 +75,7 @@ class CatalogRepository implements EpgProgrammeStore {
     String? search,
     Set<int>? ids,
     CatalogSort sort = CatalogSort.providerOrder,
+    String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
     required int offset,
     required int limit,
@@ -85,6 +86,7 @@ class CatalogRepository implements EpgProgrammeStore {
     search: search,
     ids: ids,
     sort: sort,
+    dynamicRankCategoryId: dynamicRankCategoryId,
     favoritesFirst: favoritesFirst,
     offset: offset,
     limit: limit,
@@ -288,6 +290,11 @@ class CatalogRepository implements EpgProgrammeStore {
           categoryIdsJson: Value(
             vod.categoryIds.isEmpty ? null : jsonEncode(vod.categoryIds),
           ),
+          dynamicPositionsJson: Value(
+            vod.dynamicPositions.isEmpty
+                ? null
+                : jsonEncode(vod.dynamicPositions),
+          ),
           rating: Value(vod.rating),
           year: Value(_parseYear(vod.year)),
           recency: Value(vod.addedAt),
@@ -306,6 +313,11 @@ class CatalogRepository implements EpgProgrammeStore {
           categoryId: Value(series.categoryId),
           categoryIdsJson: Value(
             series.categoryIds.isEmpty ? null : jsonEncode(series.categoryIds),
+          ),
+          dynamicPositionsJson: Value(
+            series.dynamicPositions.isEmpty
+                ? null
+                : jsonEncode(series.dynamicPositions),
           ),
           rating: Value(series.rating),
           year: Value(_parseYear(series.year)),
@@ -380,6 +392,7 @@ class CatalogRepository implements EpgProgrammeStore {
     String? search,
     Set<int>? ids,
     CatalogSort sort = CatalogSort.providerOrder,
+    String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
     required int offset,
     required int limit,
@@ -388,7 +401,9 @@ class CatalogRepository implements EpgProgrammeStore {
       ..where(
         (t) => _itemFilter(t, sourceKey, kind, categoryId, search, ids),
       )
-      ..orderBy(_orderingWithFavorites(sort, favoritesFirst))
+      ..orderBy(
+        _orderingWithFavorites(sort, favoritesFirst, dynamicRankCategoryId),
+      )
       ..limit(limit, offset: offset);
     final rows = await query.get();
     return rows
@@ -405,6 +420,7 @@ class CatalogRepository implements EpgProgrammeStore {
     String? search,
     Set<int>? ids,
     CatalogSort sort = CatalogSort.providerOrder,
+    String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
   }) async {
     final table = _db.catalogItems;
@@ -414,7 +430,11 @@ class CatalogRepository implements EpgProgrammeStore {
         _itemFilter(table, shownSource, kind, categoryId, search, ids),
       )
       ..orderBy([
-        for (final term in _orderingWithFavorites(sort, favoritesFirst))
+        for (final term in _orderingWithFavorites(
+          sort,
+          favoritesFirst,
+          dynamicRankCategoryId,
+        ))
           term(table),
       ]);
     final rows = await query.get();
@@ -423,14 +443,15 @@ class CatalogRepository implements EpgProgrammeStore {
 
   List<OrderingTerm Function($CatalogItemsTable)> _orderingWithFavorites(
     CatalogSort sort,
-    Set<int> favoritesFirst,
-  ) => [
+    Set<int> favoritesFirst, [
+    String? dynamicRankCategoryId,
+  ]) => [
     if (favoritesFirst.isNotEmpty)
       (t) => OrderingTerm(
         expression: t.streamId.isIn(favoritesFirst),
         mode: OrderingMode.desc,
       ),
-    ..._orderingFor(sort),
+    ..._orderingFor(sort, dynamicRankCategoryId),
   ];
 
   /// Ordering terms for [sort], always ending in [CatalogItems.sortIndex] as
@@ -440,12 +461,18 @@ class CatalogRepository implements EpgProgrammeStore {
   /// wants unknown years last rather than first, so it asks for that
   /// explicitly via `nulls: NullsOrder.last`.
   List<OrderingTerm Function($CatalogItemsTable)> _orderingFor(
-    CatalogSort sort,
-  ) {
+    CatalogSort sort, [
+    String? dynamicRankCategoryId,
+  ]) {
     OrderingTerm tiebreaker($CatalogItemsTable t) =>
         OrderingTerm(expression: t.sortIndex);
+    final dynamicRank = _dynamicRankOrdering(dynamicRankCategoryId);
     return switch (sort) {
-      CatalogSort.providerOrder => [tiebreaker],
+      // FORK: inside a dynamic category (Christmas, Netflix, …) the default
+      // order is that category's own TMDB popularity rank, not the provider
+      // order the full listing arrives in. Rows without a rank (should not
+      // occur within the category) fall back to sortIndex.
+      CatalogSort.providerOrder => [?dynamicRank, tiebreaker],
       CatalogSort.ratingDesc => [
         (t) => OrderingTerm(expression: t.rating, mode: OrderingMode.desc),
         tiebreaker,
@@ -485,6 +512,27 @@ class CatalogRepository implements EpgProgrammeStore {
         tiebreaker,
       ],
     };
+  }
+
+  /// FORK: orders rows by their rank inside [categoryId] — the
+  /// `dynamic_positions` object m3u-editor stamps on listing rows for dynamic
+  /// (TMDB) categories. Null when [categoryId] is absent or not a plain
+  /// numeric id (keeps the id out of the raw SQL fragment).
+  OrderingTerm Function($CatalogItemsTable)? _dynamicRankOrdering(
+    String? categoryId,
+  ) {
+    if (categoryId == null || !RegExp(r'^\d+$').hasMatch(categoryId)) {
+      return null;
+    }
+    return (t) => OrderingTerm(
+      // `CustomExpression` takes raw SQL: the column object renders as an
+      // opaque instance, so interpolate its SQL name (single-table query, so
+      // no qualification needed).
+      expression: CustomExpression<int>(
+        'CAST(json_extract(${t.dynamicPositionsJson.name}, \'\$."$categoryId"\') AS INTEGER)',
+      ),
+      nulls: NullsOrder.last,
+    );
   }
 
   Future<int> countItems({

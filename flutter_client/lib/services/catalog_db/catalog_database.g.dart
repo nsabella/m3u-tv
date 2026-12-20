@@ -82,6 +82,17 @@ class $CatalogItemsTable extends CatalogItems
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _dynamicPositionsJsonMeta =
+      const VerificationMeta('dynamicPositionsJson');
+  @override
+  late final GeneratedColumn<String> dynamicPositionsJson =
+      GeneratedColumn<String>(
+        'dynamic_positions_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _ratingMeta = const VerificationMeta('rating');
   @override
   late final GeneratedColumn<double> rating = GeneratedColumn<double>(
@@ -174,6 +185,7 @@ class $CatalogItemsTable extends CatalogItems
     nameFold,
     categoryId,
     categoryIdsJson,
+    dynamicPositionsJson,
     rating,
     year,
     recency,
@@ -247,6 +259,15 @@ class $CatalogItemsTable extends CatalogItems
         categoryIdsJson.isAcceptableOrUnknown(
           data['category_ids_json']!,
           _categoryIdsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dynamic_positions_json')) {
+      context.handle(
+        _dynamicPositionsJsonMeta,
+        dynamicPositionsJson.isAcceptableOrUnknown(
+          data['dynamic_positions_json']!,
+          _dynamicPositionsJsonMeta,
         ),
       );
     }
@@ -348,6 +369,10 @@ class $CatalogItemsTable extends CatalogItems
         DriftSqlType.string,
         data['${effectivePrefix}category_ids_json'],
       ),
+      dynamicPositionsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dynamic_positions_json'],
+      ),
       rating: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}rating'],
@@ -410,6 +435,12 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
   /// JSON array of every category id this row belongs to, when the provider
   /// reports more than one. Null when there is only [categoryId].
   final String? categoryIdsJson;
+
+  /// m3u-editor fork: JSON object of `{dynamic category id: TMDB rank}` from
+  /// the `dynamic_positions` wire key, so a dynamic category (Christmas,
+  /// Netflix, …) can be ordered by its own popularity rank in SQL. Null when
+  /// the row belongs to no dynamic category.
+  final String? dynamicPositionsJson;
   final double? rating;
 
   /// Four-digit release year (VOD/Series only; null for live channels and
@@ -453,6 +484,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     required this.nameFold,
     this.categoryId,
     this.categoryIdsJson,
+    this.dynamicPositionsJson,
     this.rating,
     this.year,
     this.recency,
@@ -475,6 +507,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     }
     if (!nullToAbsent || categoryIdsJson != null) {
       map['category_ids_json'] = Variable<String>(categoryIdsJson);
+    }
+    if (!nullToAbsent || dynamicPositionsJson != null) {
+      map['dynamic_positions_json'] = Variable<String>(dynamicPositionsJson);
     }
     if (!nullToAbsent || rating != null) {
       map['rating'] = Variable<double>(rating);
@@ -510,6 +545,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       categoryIdsJson: categoryIdsJson == null && nullToAbsent
           ? const Value.absent()
           : Value(categoryIdsJson),
+      dynamicPositionsJson: dynamicPositionsJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dynamicPositionsJson),
       rating: rating == null && nullToAbsent
           ? const Value.absent()
           : Value(rating),
@@ -542,6 +580,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       nameFold: serializer.fromJson<String>(json['nameFold']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       categoryIdsJson: serializer.fromJson<String?>(json['categoryIdsJson']),
+      dynamicPositionsJson: serializer.fromJson<String?>(
+        json['dynamicPositionsJson'],
+      ),
       rating: serializer.fromJson<double?>(json['rating']),
       year: serializer.fromJson<int?>(json['year']),
       recency: serializer.fromJson<int?>(json['recency']),
@@ -563,6 +604,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       'nameFold': serializer.toJson<String>(nameFold),
       'categoryId': serializer.toJson<String?>(categoryId),
       'categoryIdsJson': serializer.toJson<String?>(categoryIdsJson),
+      'dynamicPositionsJson': serializer.toJson<String?>(dynamicPositionsJson),
       'rating': serializer.toJson<double?>(rating),
       'year': serializer.toJson<int?>(year),
       'recency': serializer.toJson<int?>(recency),
@@ -582,6 +624,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     String? nameFold,
     Value<String?> categoryId = const Value.absent(),
     Value<String?> categoryIdsJson = const Value.absent(),
+    Value<String?> dynamicPositionsJson = const Value.absent(),
     Value<double?> rating = const Value.absent(),
     Value<int?> year = const Value.absent(),
     Value<int?> recency = const Value.absent(),
@@ -600,6 +643,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     categoryIdsJson: categoryIdsJson.present
         ? categoryIdsJson.value
         : this.categoryIdsJson,
+    dynamicPositionsJson: dynamicPositionsJson.present
+        ? dynamicPositionsJson.value
+        : this.dynamicPositionsJson,
     rating: rating.present ? rating.value : this.rating,
     year: year.present ? year.value : this.year,
     recency: recency.present ? recency.value : this.recency,
@@ -624,6 +670,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       categoryIdsJson: data.categoryIdsJson.present
           ? data.categoryIdsJson.value
           : this.categoryIdsJson,
+      dynamicPositionsJson: data.dynamicPositionsJson.present
+          ? data.dynamicPositionsJson.value
+          : this.dynamicPositionsJson,
       rating: data.rating.present ? data.rating.value : this.rating,
       year: data.year.present ? data.year.value : this.year,
       recency: data.recency.present ? data.recency.value : this.recency,
@@ -651,6 +700,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
           ..write('nameFold: $nameFold, ')
           ..write('categoryId: $categoryId, ')
           ..write('categoryIdsJson: $categoryIdsJson, ')
+          ..write('dynamicPositionsJson: $dynamicPositionsJson, ')
           ..write('rating: $rating, ')
           ..write('year: $year, ')
           ..write('recency: $recency, ')
@@ -672,6 +722,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     nameFold,
     categoryId,
     categoryIdsJson,
+    dynamicPositionsJson,
     rating,
     year,
     recency,
@@ -692,6 +743,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
           other.nameFold == this.nameFold &&
           other.categoryId == this.categoryId &&
           other.categoryIdsJson == this.categoryIdsJson &&
+          other.dynamicPositionsJson == this.dynamicPositionsJson &&
           other.rating == this.rating &&
           other.year == this.year &&
           other.recency == this.recency &&
@@ -710,6 +762,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
   final Value<String> nameFold;
   final Value<String?> categoryId;
   final Value<String?> categoryIdsJson;
+  final Value<String?> dynamicPositionsJson;
   final Value<double?> rating;
   final Value<int?> year;
   final Value<int?> recency;
@@ -727,6 +780,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     this.nameFold = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.categoryIdsJson = const Value.absent(),
+    this.dynamicPositionsJson = const Value.absent(),
     this.rating = const Value.absent(),
     this.year = const Value.absent(),
     this.recency = const Value.absent(),
@@ -745,6 +799,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     required String nameFold,
     this.categoryId = const Value.absent(),
     this.categoryIdsJson = const Value.absent(),
+    this.dynamicPositionsJson = const Value.absent(),
     this.rating = const Value.absent(),
     this.year = const Value.absent(),
     this.recency = const Value.absent(),
@@ -769,6 +824,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     Expression<String>? nameFold,
     Expression<String>? categoryId,
     Expression<String>? categoryIdsJson,
+    Expression<String>? dynamicPositionsJson,
     Expression<double>? rating,
     Expression<int>? year,
     Expression<int>? recency,
@@ -787,6 +843,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
       if (nameFold != null) 'name_fold': nameFold,
       if (categoryId != null) 'category_id': categoryId,
       if (categoryIdsJson != null) 'category_ids_json': categoryIdsJson,
+      if (dynamicPositionsJson != null)
+        'dynamic_positions_json': dynamicPositionsJson,
       if (rating != null) 'rating': rating,
       if (year != null) 'year': year,
       if (recency != null) 'recency': recency,
@@ -807,6 +865,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     Value<String>? nameFold,
     Value<String?>? categoryId,
     Value<String?>? categoryIdsJson,
+    Value<String?>? dynamicPositionsJson,
     Value<double?>? rating,
     Value<int?>? year,
     Value<int?>? recency,
@@ -825,6 +884,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
       nameFold: nameFold ?? this.nameFold,
       categoryId: categoryId ?? this.categoryId,
       categoryIdsJson: categoryIdsJson ?? this.categoryIdsJson,
+      dynamicPositionsJson: dynamicPositionsJson ?? this.dynamicPositionsJson,
       rating: rating ?? this.rating,
       year: year ?? this.year,
       recency: recency ?? this.recency,
@@ -860,6 +920,11 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     }
     if (categoryIdsJson.present) {
       map['category_ids_json'] = Variable<String>(categoryIdsJson.value);
+    }
+    if (dynamicPositionsJson.present) {
+      map['dynamic_positions_json'] = Variable<String>(
+        dynamicPositionsJson.value,
+      );
     }
     if (rating.present) {
       map['rating'] = Variable<double>(rating.value);
@@ -901,6 +966,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
           ..write('nameFold: $nameFold, ')
           ..write('categoryId: $categoryId, ')
           ..write('categoryIdsJson: $categoryIdsJson, ')
+          ..write('dynamicPositionsJson: $dynamicPositionsJson, ')
           ..write('rating: $rating, ')
           ..write('year: $year, ')
           ..write('recency: $recency, ')
@@ -2693,6 +2759,7 @@ typedef $$CatalogItemsTableCreateCompanionBuilder =
       required String nameFold,
       Value<String?> categoryId,
       Value<String?> categoryIdsJson,
+      Value<String?> dynamicPositionsJson,
       Value<double?> rating,
       Value<int?> year,
       Value<int?> recency,
@@ -2712,6 +2779,7 @@ typedef $$CatalogItemsTableUpdateCompanionBuilder =
       Value<String> nameFold,
       Value<String?> categoryId,
       Value<String?> categoryIdsJson,
+      Value<String?> dynamicPositionsJson,
       Value<double?> rating,
       Value<int?> year,
       Value<int?> recency,
@@ -2764,6 +2832,11 @@ class $$CatalogItemsTableFilterComposer
 
   ColumnFilters<String> get categoryIdsJson => $composableBuilder(
     column: $table.categoryIdsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dynamicPositionsJson => $composableBuilder(
+    column: $table.dynamicPositionsJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2852,6 +2925,11 @@ class $$CatalogItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get dynamicPositionsJson => $composableBuilder(
+    column: $table.dynamicPositionsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get rating => $composableBuilder(
     column: $table.rating,
     builder: (column) => ColumnOrderings(column),
@@ -2924,6 +3002,11 @@ class $$CatalogItemsTableAnnotationComposer
 
   GeneratedColumn<String> get categoryIdsJson => $composableBuilder(
     column: $table.categoryIdsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dynamicPositionsJson => $composableBuilder(
+    column: $table.dynamicPositionsJson,
     builder: (column) => column,
   );
 
@@ -3002,6 +3085,7 @@ class $$CatalogItemsTableTableManager
                 Value<String> nameFold = const Value.absent(),
                 Value<String?> categoryId = const Value.absent(),
                 Value<String?> categoryIdsJson = const Value.absent(),
+                Value<String?> dynamicPositionsJson = const Value.absent(),
                 Value<double?> rating = const Value.absent(),
                 Value<int?> year = const Value.absent(),
                 Value<int?> recency = const Value.absent(),
@@ -3019,6 +3103,7 @@ class $$CatalogItemsTableTableManager
                 nameFold: nameFold,
                 categoryId: categoryId,
                 categoryIdsJson: categoryIdsJson,
+                dynamicPositionsJson: dynamicPositionsJson,
                 rating: rating,
                 year: year,
                 recency: recency,
@@ -3038,6 +3123,7 @@ class $$CatalogItemsTableTableManager
                 required String nameFold,
                 Value<String?> categoryId = const Value.absent(),
                 Value<String?> categoryIdsJson = const Value.absent(),
+                Value<String?> dynamicPositionsJson = const Value.absent(),
                 Value<double?> rating = const Value.absent(),
                 Value<int?> year = const Value.absent(),
                 Value<int?> recency = const Value.absent(),
@@ -3055,6 +3141,7 @@ class $$CatalogItemsTableTableManager
                 nameFold: nameFold,
                 categoryId: categoryId,
                 categoryIdsJson: categoryIdsJson,
+                dynamicPositionsJson: dynamicPositionsJson,
                 rating: rating,
                 year: year,
                 recency: recency,

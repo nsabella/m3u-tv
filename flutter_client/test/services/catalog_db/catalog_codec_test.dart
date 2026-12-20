@@ -60,6 +60,29 @@ void main() {
       expect(encodeVod(item).containsKey('year'), isFalse);
       expect(decodeVod(encodeVod(item)).year, isNull);
     });
+
+    test('round-trips dynamic category ranks (FORK)', () {
+      final item = VodItem.fromXtream(const {
+        'stream_id': 10,
+        'name': 'Home Alone',
+        'dynamic_positions': {'900000029': 3, '900000003': 41},
+      }, 'http://host/movie/10.mkv');
+
+      expect(item.dynamicPositions, {'900000029': 3, '900000003': 41});
+
+      final decoded = decodeVod(encodeVod(item));
+      expect(decoded.dynamicPositions, {'900000029': 3, '900000003': 41});
+    });
+
+    test('omits dynamic_positions when the row has none', () {
+      final item = VodItem.fromXtream(const {
+        'stream_id': 11,
+        'name': 'Plain',
+      }, 'http://host/movie/11.mkv');
+
+      expect(item.dynamicPositions, isEmpty);
+      expect(encodeVod(item).containsKey('dynamic_positions'), isFalse);
+    });
   });
 
   group('series codec', () {

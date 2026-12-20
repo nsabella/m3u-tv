@@ -50,6 +50,7 @@ Map<String, Object?> encodeVod(VodItem item) => <String, Object?>{
   if (item.logoUrl != null) 'stream_icon': item.logoUrl,
   if (item.categoryId != null) 'category_id': item.categoryId,
   if (item.categoryIds.isNotEmpty) 'category_ids': item.categoryIds,
+  if (item.dynamicPositions.isNotEmpty) 'dynamic_positions': item.dynamicPositions,
   if (item.rating != null) 'rating': item.rating,
   if (item.year != null) 'year': item.year,
   if (item.addedAt != null) 'added': item.addedAt,
@@ -63,6 +64,7 @@ VodItem decodeVod(Map<String, Object?> json) => VodItem(
   logoUrl: nullableString(json['stream_icon']),
   categoryId: nullableString(json['category_id']),
   categoryIds: stringList(json['category_ids']),
+  dynamicPositions: intKeyMap(json['dynamic_positions']),
   rating: asDouble(json['rating']),
   year: nullableString(json['year']),
   addedAt: asIntOrNull(json['added']),
@@ -77,6 +79,8 @@ Map<String, Object?> encodeSeries(Series series) => <String, Object?>{
   if (series.categoryId != null) 'category_id': series.categoryId,
   // Decoded via Series.fromXtream, which reads `category_ids` natively.
   if (series.categoryIds.isNotEmpty) 'category_ids': series.categoryIds,
+  if (series.dynamicPositions.isNotEmpty)
+    'dynamic_positions': series.dynamicPositions,
   if (series.plot != null) 'plot': series.plot,
   if (series.rating != null) 'rating': series.rating,
   if (series.tmdbId != null) 'tmdb_id': series.tmdbId,
@@ -120,6 +124,16 @@ bool asBool(Object? value) {
 List<String> stringList(Object? value) => value is List
     ? value.map(nullableString).whereType<String>().toList(growable: false)
     : const <String>[];
+
+/// `{categoryId: rank}` map from m3u-editor's `dynamic_positions` object.
+Map<String, int> intKeyMap(Object? value) {
+  final result = <String, int>{};
+  asMap(value).forEach((key, raw) {
+    final parsed = asIntOrNull(raw);
+    if (parsed != null) result[key] = parsed;
+  });
+  return result;
+}
 
 String? nullableString(Object? value) {
   if (value == null) return null;

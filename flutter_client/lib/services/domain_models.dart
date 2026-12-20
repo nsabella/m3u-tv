@@ -136,6 +136,7 @@ class VodItem {
     this.logoUrl,
     this.categoryId,
     this.categoryIds = const [],
+    this.dynamicPositions = const {},
     this.rating,
     this.year,
     this.addedAt,
@@ -153,6 +154,13 @@ class VodItem {
   /// the regular group, so an item can belong to several categories at once
   /// while [categoryId] stays the primary group.
   final List<String> categoryIds;
+
+  /// m3u-editor fork: this movie's rank inside each dynamic category it
+  /// belongs to (`dynamic_positions`, category id -> TMDB rank). The
+  /// category's own order is TMDB popularity; the full listing otherwise
+  /// arrives in provider order, so this is what lets a dynamic category
+  /// sort by popularity client-side.
+  final Map<String, int> dynamicPositions;
 
   final double? rating;
 
@@ -173,6 +181,7 @@ class VodItem {
         logoUrl: _asNullableString(json['stream_icon']),
         categoryId: _asNullableString(json['category_id']),
         categoryIds: _asStringList(json['category_ids']),
+        dynamicPositions: _asIntKeyMap(json['dynamic_positions']),
         rating: _asDoubleOrNull(json['rating']),
         year: _yearString(json['year']),
         addedAt: _epochSeconds(json['added']),
@@ -563,6 +572,7 @@ class Series {
     this.clearLogoUrl,
     this.categoryId,
     this.categoryIds = const [],
+    this.dynamicPositions = const {},
     this.plot,
     this.rating,
     this.contentRating,
@@ -591,6 +601,10 @@ class Series {
   /// Extra category memberships from the Xtream `category_ids` array - see
   /// [VodItem.categoryIds].
   final List<String> categoryIds;
+
+  /// m3u-editor fork: rank inside each dynamic category it belongs to
+  /// (`dynamic_positions`) - see [VodItem.dynamicPositions].
+  final Map<String, int> dynamicPositions;
 
   final String? plot;
   final double? rating;
@@ -635,6 +649,7 @@ class Series {
     clearLogoUrl: _asNullableString(json['clearlogo']),
     categoryId: _asNullableString(json['category_id']),
     categoryIds: _asStringList(json['category_ids']),
+    dynamicPositions: _asIntKeyMap(json['dynamic_positions']),
     plot: _asNullableString(json['plot']),
     rating: _asDoubleOrNull(json['rating'] ?? json['rating_5based']),
     contentRating: _contentRating([json['mpaa_rating'], json['age']]),
@@ -2089,6 +2104,17 @@ String? _asNullableString(Object? value) {
 List<String> _asStringList(Object? value) => _asList(
   value,
 ).map(_asNullableString).whereType<String>().toList(growable: false);
+
+/// `{categoryId: rank}` map from a JSON object with numeric-string keys
+/// (m3u-editor's fork-only `dynamic_positions`). Empty when absent.
+Map<String, int> _asIntKeyMap(Object? value) {
+  final result = <String, int>{};
+  _asMap(value).forEach((key, raw) {
+    final parsed = _asIntOrNull(raw);
+    if (parsed != null) result[key] = parsed;
+  });
+  return result;
+}
 
 Map<String, Object?> _asMap(Object? value) {
   if (value is Map<String, Object?>) return value;

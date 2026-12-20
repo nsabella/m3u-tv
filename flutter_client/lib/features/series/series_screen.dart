@@ -11,6 +11,7 @@ import 'package:m3u_tv/services/catalog_db/catalog_codec.dart'
     show kCatalogKindSeries;
 import 'package:m3u_tv/services/catalog_db/catalog_repository.dart';
 import 'package:m3u_tv/services/domain_models.dart';
+import 'package:m3u_tv/services/dynamic_categories.dart'; // FORK
 import 'package:m3u_tv/services/favorites_service.dart';
 import 'package:m3u_tv/services/view_settings_service.dart';
 import 'package:m3u_tv/shared/app_button.dart';
@@ -188,6 +189,10 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
         categoryId: categoryId,
         search: search,
         sort: catalogSortFor(_sortOption),
+        // FORK: dynamic categories default to their TMDB popularity rank.
+        dynamicRankCategoryId: isDynamicCategoryId(categoryId)
+            ? categoryId
+            : null,
         favoritesFirst: _favoritesFirst ? _favoriteIds : const {},
         offset: offset,
         limit: limit,
@@ -283,6 +288,9 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
       kind: kCatalogKindSeries,
       categoryId: categoryId,
       sort: catalogSortFor(_sortOption),
+      dynamicRankCategoryId: isDynamicCategoryId(categoryId)
+          ? categoryId
+          : null,
       favoritesFirst: _favoritesFirst ? _favoriteIds : const <int>{},
     );
     if (!mounted || generation != _revealGeneration) return;

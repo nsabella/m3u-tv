@@ -37,6 +37,12 @@ class CatalogItems extends Table {
   /// reports more than one. Null when there is only [categoryId].
   TextColumn get categoryIdsJson => text().nullable()();
 
+  /// m3u-editor fork: JSON object of `{dynamic category id: TMDB rank}` from
+  /// the `dynamic_positions` wire key, so a dynamic category (Christmas,
+  /// Netflix, …) can be ordered by its own popularity rank in SQL. Null when
+  /// the row belongs to no dynamic category.
+  TextColumn get dynamicPositionsJson => text().nullable()();
+
   RealColumn get rating => real().nullable()();
 
   /// Four-digit release year (VOD/Series only; null for live channels and
@@ -168,7 +174,7 @@ class CatalogDatabase extends _$CatalogDatabase {
   ];
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
