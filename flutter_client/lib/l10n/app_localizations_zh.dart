@@ -76,7 +76,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get admin => '管理员';
 
   @override
-  String get mediaCategoryFilterButton => 'Categories';
+  String get mediaCategoryFilterButton => 'Filter';
 
   @override
   String get mediaCategorySortButton => '排序';
@@ -2037,11 +2037,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaSortFavoritesFirst => '收藏优先';
 
   @override
-  String get mediaGenresButton => 'Filter';
+  String get mediaGenresButton => '类型';
 
   @override
   String mediaGenresButtonCount(int count) {
-    return 'Filter ($count)';
+    return '类型（$count）';
   }
 
   @override

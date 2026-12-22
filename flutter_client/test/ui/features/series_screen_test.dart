@@ -476,9 +476,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Filter'), findsOneWidget);
-        expect(find.text('Categories'), findsOneWidget);
 
-        await tester.tap(find.text('Categories'));
+        await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
 
         final categoryTab = testCategories.first;
@@ -502,9 +501,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Sort + genre Filter row, then the category "Categories" button.
+      // Sort + Genres row, then the category Filter button.
+      expect(find.text('Genres'), findsOneWidget);
       expect(find.text('Filter'), findsOneWidget);
-      expect(find.text('Categories'), findsOneWidget);
       expect(find.text('Sort'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.sort));
@@ -774,7 +773,7 @@ void main() {
 
     Future<void> openGenres(
       WidgetTester tester, {
-      String label = 'Filter',
+      String label = 'Genres',
     }) async {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
@@ -799,7 +798,7 @@ void main() {
       expect(find.text('Both Show'), findsOneWidget);
       expect(find.text('Drama Show'), findsNothing);
 
-      await openGenres(tester, label: 'Filter (1)');
+      await openGenres(tester, label: 'Genres (1)');
       await tester.tap(find.text('Clear All'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Close'));

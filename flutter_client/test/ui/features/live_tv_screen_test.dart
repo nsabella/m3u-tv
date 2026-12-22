@@ -153,10 +153,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Categories'), findsOneWidget);
+        expect(find.text('Filter'), findsOneWidget);
         expect(find.text('News'), findsNothing);
 
-        await tester.tap(find.text('Categories'));
+        await tester.tap(find.text('Filter'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('News'));
         await tester.pumpAndSettle();

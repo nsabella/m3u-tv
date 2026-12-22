@@ -707,10 +707,9 @@ void main() {
         await _settle(tester);
 
         expect(find.text('Filter'), findsOneWidget);
-        expect(find.text('Categories'), findsOneWidget);
         expect(find.text('Action'), findsNothing);
 
-        await tester.tap(find.text('Categories'));
+        await tester.tap(find.text('Filter'));
         await _settle(tester);
 
         expect(find.text('Action'), findsOneWidget);
@@ -1012,9 +1011,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Sort + genre Filter row, then the category "Categories" button.
+        // Sort + Genres row, then the category Filter button.
+        expect(find.text('Genres'), findsOneWidget);
         expect(find.text('Filter'), findsOneWidget);
-        expect(find.text('Categories'), findsOneWidget);
         expect(find.text('Sort'), findsOneWidget);
 
         await tester.tap(find.byIcon(Icons.sort));
@@ -1510,7 +1509,7 @@ void main() {
 
     Future<void> openGenres(
       WidgetTester tester, {
-      String label = 'Filter',
+      String label = 'Genres',
     }) async {
       await tester.tap(find.text(label));
       await _settle(tester);
@@ -1535,7 +1534,7 @@ void main() {
       expect(find.text('Horror One'), findsOneWidget);
       expect(find.text('Both One'), findsOneWidget);
       expect(find.text('Western One'), findsNothing);
-      expect(find.text('Filter (1)'), findsOneWidget);
+      expect(find.text('Genres (1)'), findsOneWidget);
     });
 
     testWidgets('the dialog lists genres and narrows the grid', (tester) async {
@@ -1574,7 +1573,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Western One'), findsNothing);
 
-      await openGenres(tester, label: 'Filter (1)');
+      await openGenres(tester, label: 'Genres (1)');
       await tester.tap(find.text('Clear All'));
       await _settle(tester);
       await tester.tap(find.text('Close'));
@@ -1660,7 +1659,7 @@ void main() {
       expect(find.text('Western One'), findsOneWidget);
       expect(find.text('Both One'), findsOneWidget);
       expect(find.text('Horror One'), findsNothing);
-      expect(find.text('Filter (1)'), findsOneWidget);
+      expect(find.text('Genres (1)'), findsOneWidget);
     });
 
     testWidgets('the Favorites tab honors the genre filter', (tester) async {

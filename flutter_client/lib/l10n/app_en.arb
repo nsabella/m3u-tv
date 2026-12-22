@@ -35,7 +35,7 @@
   "disconnect": "Disconnect",
   "unknown": "Unknown",
   "admin": "Admin",
-  "mediaCategoryFilterButton": "Categories",
+  "mediaCategoryFilterButton": "Filter",
   "mediaCategorySortButton": "Sort",
   "mediaCategoryFilterScreenTitle": "Categories",
   "liveTvViewModeList": "List",
@@ -1274,8 +1274,8 @@
   "mediaSortTitleAsc": "Title (A-Z)",
   "mediaSortTitleDesc": "Title (Z-A)",
   "mediaSortFavoritesFirst": "Favorites First",
-  "mediaGenresButton": "Filter",
-  "mediaGenresButtonCount": "Filter ({count})",
+  "mediaGenresButton": "Genres",
+  "mediaGenresButtonCount": "Genres ({count})",
   "@mediaGenresButtonCount": {
     "placeholders": {
       "count": {
