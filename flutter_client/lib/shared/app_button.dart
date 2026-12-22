@@ -22,6 +22,12 @@ Size _minSize(double scale) => Size(64 * scale, 48 * scale);
 EdgeInsets _padding(double scale) =>
     EdgeInsets.symmetric(horizontal: 20 * scale, vertical: 12 * scale);
 
+/// [AppButton.shrinkLabel] buttons sit in equal-width slots, where the
+/// standard horizontal inset wastes the space the label needs; the pill still
+/// reads correctly with a tighter inset because it spans the whole slot.
+EdgeInsets _compactPadding(double scale) =>
+    EdgeInsets.symmetric(horizontal: 12 * scale, vertical: 12 * scale);
+
 /// Icon-only buttons get a fixed square instead of [_minSize]'s flexible
 /// minimum — `ElevatedButton` (primary) and `IconButton` (tonal/destructive)
 /// resolve padding/constraints slightly differently, so a shared minimum can
@@ -214,6 +220,7 @@ class AppButton extends StatelessWidget {
     this.footer,
     this.inlineProgressValue,
     this.onLongPress,
+    this.shrinkLabel = false,
   }) : assert(
          footer == null || inlineProgressValue == null,
          'footer and inlineProgressValue are alternate layouts for '
@@ -222,6 +229,13 @@ class AppButton extends StatelessWidget {
 
   final String label;
   final IconData? icon;
+
+  /// Lets the label ellipsize when the button is narrower than its natural
+  /// width (see the icon+label branch in [build]). Opt in only where the
+  /// enclosing layout bounds the width — e.g. an [Expanded] slot in a row;
+  /// in an unbounded context (horizontal scroll strip) a flex child is a
+  /// layout error.
+  final bool shrinkLabel;
 
   /// Small count badge overlaid on the button's corner (e.g. active
   /// Multiview tile count) instead of appending the count to [label].
@@ -270,7 +284,7 @@ class AppButton extends StatelessWidget {
     final scale = FontSizeScope.scaleOf(context);
     final baseStyle = FilledButton.styleFrom(
       minimumSize: _minSize(scale),
-      padding: _padding(scale),
+      padding: shrinkLabel ? _compactPadding(scale) : _padding(scale),
     );
     final style = switch (variant) {
       AppButtonVariant.destructive => _ghostStyle(
@@ -324,18 +338,36 @@ class AppButton extends StatelessWidget {
               child: Text(label),
             );
     } else if (footer == null && inlineProgressValue == null) {
+      final labelText = Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+      // Icon + label built by hand rather than through the `.icon`
+      // convenience constructors, so [shrinkLabel] can wrap the label in a
+      // Flexible: those constructors own a non-flexible Row internally, which
+      // overflows when the button is squeezed into a narrow equal-width slot
+      // (the media screens' one-third action row on phones). Only opt in
+      // where the enclosing layout bounds the width — a flex child in an
+      // unbounded row (e.g. a horizontal scroll strip) is a layout error.
+      final child = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(icon, size: 18 * scale),
+          SizedBox(width: 8 * scale),
+          if (shrinkLabel) Flexible(child: labelText) else labelText,
+        ],
+      );
       button = isPrimary
-          ? ElevatedButton.icon(
+          ? ElevatedButton(
               style: style,
               onPressed: effectiveOnPressed,
-              icon: AppIcon(icon, size: 18 * scale),
-              label: Text(label),
+              child: child,
             )
-          : FilledButton.tonalIcon(
+          : FilledButton.tonal(
               style: style,
               onPressed: effectiveOnPressed,
-              icon: AppIcon(icon, size: 18 * scale),
-              label: Text(label),
+              child: child,
             );
     } else if (inlineProgressValue != null) {
       // A fixed-width track keeps the bar readable at a glance regardless of

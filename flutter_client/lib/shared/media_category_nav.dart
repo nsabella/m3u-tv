@@ -275,6 +275,9 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
         AppButton(
           label: widget.filterButtonLabel,
           icon: Icons.filter_list,
+          // Equal-width thirds can be narrow on phones; ellipsize rather
+          // than overflow (the row bounds each button's width).
+          shrinkLabel: true,
           onPressed: () => _openFilterScreen(context),
         ),
       if (widget.trailing != null) widget.trailing!,
@@ -306,13 +309,15 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
     );
   }
 
-  /// Two buttons keep the equal-width, full-bleed look. Three+ (e.g. Live
-  /// TV's view toggle + Filter + Multiview + Sort) no longer fit at equal
-  /// width without wrapping button labels onto two lines, so they fall back
-  /// to natural-width buttons in a horizontally scrollable row instead of
-  /// shrinking further.
+  /// Up to three buttons keep the equal-width, full-bleed look — one third
+  /// each, which is what the Movies/Series rows use (Sort + Filter + Genres).
+  /// Four or more (e.g. Live TV's view toggle + Filter + Multiview + Sort) no
+  /// longer fit at equal width, so they fall back to natural-width buttons in
+  /// a horizontally scrollable row instead of shrinking further. Squeezed
+  /// labels truncate with an ellipsis rather than overflowing (see
+  /// `AppButton`).
   Widget _buildActionButtonsRow(List<Widget> actionButtons) {
-    if (actionButtons.length > 2) {
+    if (actionButtons.length > 3) {
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(

@@ -483,7 +483,14 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
       gridFocusScopeNode: _gridFocusNode,
       memoryKeyPrefix: 'series',
       onEntryFocusScopeReady: widget.onEntryFocusScopeReady,
-      leading: _buildFilterButtons(context),
+      leading: widget.useSidebarLayout
+          ? _buildFilterButtons(context)
+          : _buildSortButton(context),
+      // Phones: the genre filter joins the category Filter as its own action
+      // so the three buttons share the row as equal thirds.
+      extraActions: widget.useSidebarLayout
+          ? const <Widget>[]
+          : [_buildGenreButton(context)],
     );
     final content = Expanded(
       child: isFavoritesTab
@@ -687,43 +694,42 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     return minimumColumns.clamp(1, maximumColumns.clamp(1, 100));
   }
 
-  /// Rendered as [MediaCategoryNav.leading] in both layouts - alongside the
-  /// vertical category list on TV/desktop, next to the "Filter" button on
-  /// mobile - so sorting (and the FORK genre filter) is discoverable and one
-  /// press away regardless of layout, instead of hidden behind a
+  /// Rendered as [MediaCategoryNav.leading] on TV/desktop - alongside the
+  /// vertical category list - so sorting (and the FORK genre filter) is
+  /// discoverable and one press away, instead of hidden behind a
   /// press-and-hold on a category chip that visually suggested a per-category
   /// action it wasn't. Both labels double as status indicators - see
-  /// [mediaSortButtonLabel] and [mediaGenresButtonLabel].
-  Widget _buildFilterButtons(BuildContext context) {
+  /// [mediaSortButtonLabel] and [mediaGenresButtonLabel]. Phones get the two
+  /// buttons as separate [MediaCategoryNav] actions instead (see [build]), so
+  /// Sort, Filter and Genres share the action row as equal thirds.
+  Widget _buildFilterButtons(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _buildSortButton(context),
+      const SizedBox(height: MediaBrowsingMetrics.chipGap),
+      _buildGenreButton(context),
+    ],
+  );
+
+  Widget _buildSortButton(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final sortButton = AppButton(
+    return AppButton(
       icon: Icons.sort,
       label: mediaSortButtonLabel(l, _sortOption),
+      // Always in a width-bounded slot: the sidebar column, or one third of
+      // the phone action row.
+      shrinkLabel: true,
       onPressed: () => _showSortMenu(context),
     );
-    final genreButton = AppButton(
+  }
+
+  Widget _buildGenreButton(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return AppButton(
       icon: Icons.local_offer,
       label: mediaGenresButtonLabel(l, _selectedGenres.length),
+      shrinkLabel: true,
       onPressed: () => _showGenreMenu(context),
-    );
-    // TV/desktop: the strip is a full-height column, so the buttons stack
-    // (Sort above Filter). Phones: they share the horizontal action row.
-    if (widget.useSidebarLayout) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          sortButton,
-          const SizedBox(height: MediaBrowsingMetrics.chipGap),
-          genreButton,
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: sortButton),
-        const SizedBox(width: MediaBrowsingMetrics.chipGap),
-        Expanded(child: genreButton),
-      ],
     );
   }
 

@@ -192,6 +192,60 @@ void main() {
       expect(find.text('Action'), findsNothing);
     });
 
+    testWidgets('three action buttons share equal thirds on a phone', (
+      tester,
+    ) async {
+      // A typical phone width: narrow enough that plain icon+label buttons
+      // would overflow at a third each.
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: Scaffold(
+            body: MediaCategoryNav(
+              useSidebarLayout: false,
+              query: '',
+              onQueryChanged: (_) {},
+              searchHint: 'Search...',
+              tabs: const [CategoryTabData(id: '', name: 'All')],
+              selectedId: '',
+              onSelected: (_) {},
+              filterButtonLabel: 'Filter',
+              filterScreenTitle: 'Categories',
+              leading: AppButton(
+                label: 'Sort',
+                icon: Icons.sort,
+                shrinkLabel: true,
+                onPressed: () {},
+              ),
+              extraActions: [
+                AppButton(
+                  label: 'Genres (2)',
+                  icon: Icons.local_offer,
+                  shrinkLabel: true,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+
+      double widthOf(String label) =>
+          tester.getSize(find.widgetWithText(AppButton, label)).width;
+
+      final sort = widthOf('Sort');
+      expect(widthOf('Filter'), closeTo(sort, 1));
+      expect(widthOf('Genres (2)'), closeTo(sort, 1));
+    });
+
     testWidgets('hides Filter button when tabs is empty', (tester) async {
       await tester.pumpWidget(
         buildNav(useSidebarLayout: false, tabsOverride: const []),
@@ -229,13 +283,15 @@ void main() {
   group('MediaCategoryNav strip d-pad navigation', () {
     List<CategoryTabData> manyTabs() => [
       const CategoryTabData(id: '', name: 'All'),
-      for (var i = 0; i < 60; i++)
-        CategoryTabData(id: 'g$i', name: 'Group $i'),
+      for (var i = 0; i < 60; i++) CategoryTabData(id: 'g$i', name: 'Group $i'),
     ];
 
     // Mirrors Live TV's strip: the group list sits below the search field and
     // the EPG / Multiview / Sort actions, all inside one DpadRegion.
-    Widget buildNavWithDpad(List<CategoryTabData> tabs, {String selectedId = ''}) {
+    Widget buildNavWithDpad(
+      List<CategoryTabData> tabs, {
+      String selectedId = '',
+    }) {
       return MaterialApp(
         theme: ThemeData.dark(useMaterial3: true),
         builder: Dpad.wrap(),
