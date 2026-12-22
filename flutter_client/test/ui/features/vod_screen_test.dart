@@ -787,9 +787,7 @@ void main() {
       };
       return tester
           .widgetList<Text>(find.byType(Text))
-          .where(
-            (text) => text.data != null && knownNames.contains(text.data),
-          )
+          .where((text) => text.data != null && knownNames.contains(text.data))
           .map((text) => text.data!)
           .toList();
     }
@@ -799,10 +797,7 @@ void main() {
       (tester) async {
         final repo = await _buildRepo(tester, sortItems);
         await tester.pumpWidget(
-          _TestApp(
-            catalogRepository: repo,
-            categories: sortCategories,
-          ),
+          _TestApp(catalogRepository: repo, categories: sortCategories),
         );
         await tester.pumpAndSettle();
 
@@ -821,10 +816,7 @@ void main() {
       (tester) async {
         final repo = await _buildRepo(tester, sortItems);
         await tester.pumpWidget(
-          _TestApp(
-            catalogRepository: repo,
-            categories: sortCategories,
-          ),
+          _TestApp(catalogRepository: repo, categories: sortCategories),
         );
         await tester.pumpAndSettle();
 
@@ -850,50 +842,41 @@ void main() {
       },
     );
 
-    testWidgets(
-      'selecting Default reverts to the original server order',
-      (
-        tester,
-      ) async {
-        final repo = await _buildRepo(tester, sortItems);
-        await tester.pumpWidget(
-          _TestApp(
-            catalogRepository: repo,
-            categories: sortCategories,
-          ),
-        );
-        await tester.pumpAndSettle();
+    testWidgets('selecting Default reverts to the original server order', (
+      tester,
+    ) async {
+      final repo = await _buildRepo(tester, sortItems);
+      await tester.pumpWidget(
+        _TestApp(catalogRepository: repo, categories: sortCategories),
+      );
+      await tester.pumpAndSettle();
 
-        // Apply Rating first so we have something to revert.
-        await tester.tap(find.byIcon(Icons.sort));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Rating'));
-        await tester.pumpAndSettle();
+      // Apply Rating first so we have something to revert.
+      await tester.tap(find.byIcon(Icons.sort));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rating'));
+      await tester.pumpAndSettle();
 
-        // Now switch back to Default.
-        await tester.tap(find.byIcon(Icons.sort));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Default'));
-        await tester.pumpAndSettle();
+      // Now switch back to Default.
+      await tester.tap(find.byIcon(Icons.sort));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Default'));
+      await tester.pumpAndSettle();
 
-        expect(gridTitles(tester), [
-          'AAAA Highest',
-          'BBBB Mid',
-          'CCCC Unrated',
-          'DDDD Third',
-        ]);
-      },
-    );
+      expect(gridTitles(tester), [
+        'AAAA Highest',
+        'BBBB Mid',
+        'CCCC Unrated',
+        'DDDD Third',
+      ]);
+    });
 
     testWidgets(
       'sort dialog autofocuses and checks the currently-active row, not always the first',
       (tester) async {
         final repo = await _buildRepo(tester, sortItems);
         await tester.pumpWidget(
-          _TestApp(
-            catalogRepository: repo,
-            categories: sortCategories,
-          ),
+          _TestApp(catalogRepository: repo, categories: sortCategories),
         );
         await tester.pumpAndSettle();
 
@@ -1214,9 +1197,7 @@ void main() {
       ]);
     });
 
-    testWidgets('follows a favorite added outside the screen', (
-      tester,
-    ) async {
+    testWidgets('follows a favorite added outside the screen', (tester) async {
       final repo = await _buildRepo(tester, items);
       await tester.pumpWidget(
         _TestApp(
@@ -1487,6 +1468,203 @@ void main() {
       },
     );
   });
+
+  group('VodScreen genre filter (FORK)', () {
+    const items = [
+      VodItem(
+        id: 1,
+        name: 'Horror One',
+        streamUrl: 'http://example.com/1.mp4',
+        containerExtension: 'mp4',
+        categoryId: '20',
+        genre: 'Horror',
+      ),
+      VodItem(
+        id: 2,
+        name: 'Western One',
+        streamUrl: 'http://example.com/2.mp4',
+        containerExtension: 'mp4',
+        categoryId: '20',
+        genre: 'Western',
+      ),
+      VodItem(
+        id: 3,
+        name: 'Both One',
+        streamUrl: 'http://example.com/3.mp4',
+        containerExtension: 'mp4',
+        categoryId: '20',
+        genre: 'Horror, Western',
+      ),
+      VodItem(
+        id: 4,
+        name: 'Plain One',
+        streamUrl: 'http://example.com/4.mp4',
+        containerExtension: 'mp4',
+        categoryId: '20',
+      ),
+    ];
+    const categories = [Category(id: '20', name: 'Movies')];
+
+    Future<void> openGenres(
+      WidgetTester tester, {
+      String label = 'Genres',
+    }) async {
+      await tester.tap(find.text(label));
+      await _settle(tester);
+    }
+
+    testWidgets('the dialog lists genres and narrows the grid', (tester) async {
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(catalogRepository: repo, categories: categories),
+      );
+      await _settle(tester);
+
+      await openGenres(tester);
+      expect(find.text('Horror'), findsOneWidget);
+      expect(find.text('Western'), findsOneWidget);
+
+      await tester.tap(find.text('Horror'));
+      await _settle(tester);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+
+      expect(find.text('Horror One'), findsOneWidget);
+      expect(find.text('Both One'), findsOneWidget);
+      expect(find.text('Western One'), findsNothing);
+      expect(find.text('Plain One'), findsNothing);
+    });
+
+    testWidgets('Clear All restores the unfiltered grid', (tester) async {
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(catalogRepository: repo, categories: categories),
+      );
+      await _settle(tester);
+
+      await openGenres(tester);
+      await tester.tap(find.text('Horror'));
+      await _settle(tester);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+      expect(find.text('Western One'), findsNothing);
+
+      await openGenres(tester, label: 'Genres (1)');
+      await tester.tap(find.text('Clear All'));
+      await _settle(tester);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+
+      expect(find.text('Horror One'), findsOneWidget);
+      expect(find.text('Western One'), findsOneWidget);
+      expect(find.text('Both One'), findsOneWidget);
+      expect(find.text('Plain One'), findsOneWidget);
+    });
+
+    testWidgets('the filter is remembered under Filter Persistence', (
+      tester,
+    ) async {
+      final memory = <String, Object?>{
+        ViewSettingsService.rememberMediaSortKey: true,
+      };
+      final service = ViewSettingsService(memory: memory);
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(
+          catalogRepository: repo,
+          categories: categories,
+          viewSettingsService: service,
+        ),
+      );
+      await _settle(tester);
+
+      await openGenres(tester);
+      await tester.tap(find.text('Horror'));
+      await _settle(tester);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+
+      expect(memory[ViewSettingsService.vodGenresKey], 'Horror');
+    });
+
+    testWidgets('nothing is persisted with Filter Persistence off', (
+      tester,
+    ) async {
+      final memory = <String, Object?>{
+        ViewSettingsService.rememberMediaSortKey: false,
+      };
+      final service = ViewSettingsService(memory: memory);
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(
+          catalogRepository: repo,
+          categories: categories,
+          viewSettingsService: service,
+        ),
+      );
+      await _settle(tester);
+
+      await openGenres(tester);
+      await tester.tap(find.text('Horror'));
+      await _settle(tester);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+
+      // The session is still filtered, only the persistence write is skipped.
+      expect(find.text('Western One'), findsNothing);
+      expect(memory.containsKey(ViewSettingsService.vodGenresKey), isFalse);
+    });
+
+    testWidgets('a persisted selection applies on mount', (tester) async {
+      final service = ViewSettingsService(
+        memory: {
+          ViewSettingsService.rememberMediaSortKey: true,
+          ViewSettingsService.vodGenresKey: 'Western',
+        },
+      );
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(
+          catalogRepository: repo,
+          categories: categories,
+          viewSettingsService: service,
+        ),
+      );
+      await _settle(tester);
+
+      expect(find.text('Western One'), findsOneWidget);
+      expect(find.text('Both One'), findsOneWidget);
+      expect(find.text('Horror One'), findsNothing);
+      expect(find.text('Genres (1)'), findsOneWidget);
+    });
+
+    testWidgets('the Favorites tab honors the genre filter', (tester) async {
+      final repo = await _buildRepo(tester, items);
+      final favorites = FavoritesService(memory: <String, Object?>{});
+      await favorites.add(1); // Horror One
+      await favorites.add(2); // Western One
+      await tester.pumpWidget(
+        _TestApp(
+          catalogRepository: repo,
+          categories: categories,
+          favoritesService: favorites,
+        ),
+      );
+      await _settle(tester);
+
+      await openGenres(tester);
+      await tester.tap(find.text('Horror'));
+      await _settle(tester);
+      await tester.tap(find.text('Close'));
+      await _settle(tester);
+
+      await tester.tap(find.text('★ Favorites'));
+      await _settle(tester);
+
+      expect(find.text('Horror One'), findsOneWidget);
+      expect(find.text('Western One'), findsNothing);
+    });
+  });
 }
 
 class _TestApp extends StatelessWidget {
@@ -1568,6 +1746,7 @@ class _SlowSearchCatalogRepository extends CatalogRepository {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
   }) async {
     if (search != null) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -1577,6 +1756,7 @@ class _SlowSearchCatalogRepository extends CatalogRepository {
       categoryId: categoryId,
       search: search,
       ids: ids,
+      genres: genres,
     );
   }
 }

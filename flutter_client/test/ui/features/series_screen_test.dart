@@ -126,10 +126,7 @@ void main() {
       testWidgets('falls back to All when the group is gone', (tester) async {
         final repo = await _buildRepo(tester, testSeriesList);
         await tester.pumpWidget(
-          _TestApp(
-            catalogRepository: repo,
-            categories: const <Category>[],
-          ),
+          _TestApp(catalogRepository: repo, categories: const <Category>[]),
         );
         await tester.pumpAndSettle();
 
@@ -491,28 +488,27 @@ void main() {
       },
     );
 
-    testWidgets(
-      'mobile layout renders a Sort button next to Filter',
-      (tester) async {
-        final repo = await _buildRepo(tester, testSeriesList);
-        await tester.pumpWidget(
-          _TestApp(
-            catalogRepository: repo,
-            categories: testCategories,
-            useSidebarLayout: false,
-          ),
-        );
-        await tester.pumpAndSettle();
+    testWidgets('mobile layout renders a Sort button next to Filter', (
+      tester,
+    ) async {
+      final repo = await _buildRepo(tester, testSeriesList);
+      await tester.pumpWidget(
+        _TestApp(
+          catalogRepository: repo,
+          categories: testCategories,
+          useSidebarLayout: false,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        expect(find.text('Filter'), findsOneWidget);
-        expect(find.text('Sort'), findsOneWidget);
+      expect(find.text('Filter'), findsOneWidget);
+      expect(find.text('Sort'), findsOneWidget);
 
-        await tester.tap(find.byIcon(Icons.sort));
-        await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.sort));
+      await tester.pumpAndSettle();
 
-        expect(find.text('Sort Series By'), findsOneWidget);
-      },
-    );
+      expect(find.text('Sort Series By'), findsOneWidget);
+    });
   });
 
   // ---------------------------------------------------------------------
@@ -544,11 +540,7 @@ void main() {
           rating: 7,
           year: '1999',
         ),
-        Series(
-          id: 3,
-          name: 'CCCC Unrated',
-          categoryId: '20',
-        ),
+        Series(id: 3, name: 'CCCC Unrated', categoryId: '20'),
         Series(
           id: 4,
           name: 'DDDD Third',
@@ -569,9 +561,7 @@ void main() {
       };
       return tester
           .widgetList<Text>(find.byType(Text))
-          .where(
-            (text) => text.data != null && knownNames.contains(text.data),
-          )
+          .where((text) => text.data != null && knownNames.contains(text.data))
           .map((text) => text.data!)
           .toList();
     }
@@ -753,6 +743,120 @@ void main() {
       expect(gridTitles(tester), ['AAAA First', 'BBBB Second', 'CCCC Third']);
       expect(await service.seriesFavoritesFirst(), isFalse);
       expect(await service.vodFavoritesFirst(), isTrue);
+    });
+  });
+
+  group('SeriesScreen genre filter (FORK)', () {
+    const items = [
+      Series(
+        id: 1,
+        name: 'Drama Show',
+        categoryId: '30',
+        genre: 'Drama',
+      ),
+      Series(
+        id: 2,
+        name: 'Comedy Show',
+        categoryId: '30',
+        genre: 'Comedy',
+      ),
+      Series(
+        id: 3,
+        name: 'Both Show',
+        categoryId: '30',
+        genre: 'Drama, Comedy',
+      ),
+    ];
+    const categories = [Category(id: '30', name: 'Shows')];
+
+    Future<void> openGenres(
+      WidgetTester tester, {
+      String label = 'Genres',
+    }) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the dialog narrows the grid and Clear All restores it', (
+      tester,
+    ) async {
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(catalogRepository: repo, categories: categories),
+      );
+      await tester.pumpAndSettle();
+
+      await openGenres(tester);
+      await tester.tap(find.text('Comedy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Comedy Show'), findsOneWidget);
+      expect(find.text('Both Show'), findsOneWidget);
+      expect(find.text('Drama Show'), findsNothing);
+
+      await openGenres(tester, label: 'Genres (1)');
+      await tester.tap(find.text('Clear All'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Drama Show'), findsOneWidget);
+      expect(find.text('Comedy Show'), findsOneWidget);
+      expect(find.text('Both Show'), findsOneWidget);
+    });
+
+    testWidgets('the filter is remembered under Filter Persistence', (
+      tester,
+    ) async {
+      final memory = <String, Object?>{
+        ViewSettingsService.rememberMediaSortKey: true,
+      };
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(
+          catalogRepository: repo,
+          categories: categories,
+          viewSettingsService: ViewSettingsService(memory: memory),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await openGenres(tester);
+      await tester.tap(find.text('Drama'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      expect(memory[ViewSettingsService.seriesGenresKey], 'Drama');
+    });
+
+    testWidgets('the Favorites tab honors the genre filter', (tester) async {
+      final repo = await _buildRepo(tester, items);
+      final favorites = FavoritesService(memory: <String, Object?>{});
+      await favorites.add(1); // Drama Show
+      await favorites.add(2); // Comedy Show
+      await tester.pumpWidget(
+        _TestApp(
+          catalogRepository: repo,
+          categories: categories,
+          favoritesService: favorites,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await openGenres(tester);
+      await tester.tap(find.text('Comedy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('★ Favorites'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Comedy Show'), findsOneWidget);
+      expect(find.text('Drama Show'), findsNothing);
     });
   });
 }

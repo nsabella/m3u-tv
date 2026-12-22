@@ -2120,6 +2120,26 @@ class AppLocalizationsDe extends AppLocalizations {
   String get mediaSortFavoritesFirst => 'Favoriten zuerst';
 
   @override
+  String get mediaGenresButton => 'Genres';
+
+  @override
+  String mediaGenresButtonCount(int count) {
+    return 'Genres ($count)';
+  }
+
+  @override
+  String get mediaGenresClear => 'Alle löschen';
+
+  @override
+  String get mediaGenresEmpty => 'Keine Genres verfügbar';
+
+  @override
+  String get vodGenresDialogTitle => 'Filme nach Genre filtern';
+
+  @override
+  String get seriesGenresDialogTitle => 'Serien nach Genre filtern';
+
+  @override
   String get liveTvSortDialogTitle => 'Sender sortieren nach';
 
   @override

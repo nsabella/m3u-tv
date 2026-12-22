@@ -8,6 +8,7 @@ import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/epg_service.dart';
 import 'package:m3u_tv/services/epg_store.dart';
 import 'package:m3u_tv/services/json_isolate.dart';
+import 'package:m3u_tv/shared/media_genres.dart';
 import 'package:m3u_tv/shared/natural_sort.dart';
 
 /// Which promoted column (if any) a windowed page/count query orders by,
@@ -74,6 +75,7 @@ class CatalogRepository implements EpgProgrammeStore {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
     String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
@@ -85,6 +87,7 @@ class CatalogRepository implements EpgProgrammeStore {
     categoryId: categoryId,
     search: search,
     ids: ids,
+    genres: genres,
     sort: sort,
     dynamicRankCategoryId: dynamicRankCategoryId,
     favoritesFirst: favoritesFirst,
@@ -97,12 +100,14 @@ class CatalogRepository implements EpgProgrammeStore {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
   }) => countItems(
     sourceKey: shownSource,
     kind: kind,
     categoryId: categoryId,
     search: search,
     ids: ids,
+    genres: genres,
   );
 
   /// The deepest catchup retention, in days, among the active live channels
@@ -119,11 +124,11 @@ class CatalogRepository implements EpgProgrammeStore {
       ..where(
         _itemFilter(
           table,
-          shownSource,
-          kCatalogKindLive,
-          categoryId,
-          search,
-          ids,
+          sourceKey: shownSource,
+          kind: kCatalogKindLive,
+          categoryId: categoryId,
+          search: search,
+          ids: ids,
         ),
       );
     final row = await query.getSingle();
@@ -164,9 +169,7 @@ class CatalogRepository implements EpgProgrammeStore {
             .get();
     return rows
         .map((r) => _decodeRow(kind, r.json) as T)
-        .toList(
-          growable: false,
-        );
+        .toList(growable: false);
   }
 
   /// Per-category membership counts among the active-source rows of [kind],
@@ -179,9 +182,7 @@ class CatalogRepository implements EpgProgrammeStore {
     required List<String> categoryIds,
   }) async {
     final counts = await Future.wait(
-      categoryIds.map(
-        (id) => countActiveItems(kind: kind, categoryId: id),
-      ),
+      categoryIds.map((id) => countActiveItems(kind: kind, categoryId: id)),
     );
     return {
       for (var i = 0; i < categoryIds.length; i++) categoryIds[i]: counts[i],
@@ -246,8 +247,41 @@ class CatalogRepository implements EpgProgrammeStore {
           batch.insert(db.catalogItems, row, mode: InsertMode.insertOrReplace);
         }
       });
+      // Rebuild the genre facet list from the same items, so the Genres
+      // dialog lists exactly what this catalog contains without scanning
+      // every row's genresJson.
+      final genres = <String>{
+        for (final item in items) ..._genreNames(kind, item),
+      }.toList()..sort();
+      await (db.delete(db.catalogGenres)
+            ..where((t) => t.sourceKey.equals(sourceKey) & t.kind.equals(kind)))
+          .go();
+      if (genres.isNotEmpty) {
+        await db.batch((batch) {
+          for (final genre in genres) {
+            batch.insert(
+              db.catalogGenres,
+              CatalogGenresCompanion.insert(
+                sourceKey: sourceKey,
+                kind: kind,
+                genre: genre,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      }
     });
   }
+
+  /// Trimmed, non-empty genre names from a domain object's comma-separated
+  /// `genre` string. Live channels have no genre.
+  static List<String> _genreNames(String kind, Object item) =>
+      splitGenreNames(switch (kind) {
+        kCatalogKindVod => (item as VodItem).genre,
+        kCatalogKindSeries => (item as Series).genre,
+        _ => null,
+      });
 
   static CatalogItemsCompanion _rowFor(
     String sourceKey,
@@ -295,6 +329,7 @@ class CatalogRepository implements EpgProgrammeStore {
                 ? null
                 : jsonEncode(vod.dynamicPositions),
           ),
+          genresJson: Value(_encodeGenres(vod.genre)),
           rating: Value(vod.rating),
           year: Value(_parseYear(vod.year)),
           recency: Value(vod.addedAt),
@@ -319,6 +354,7 @@ class CatalogRepository implements EpgProgrammeStore {
                 ? null
                 : jsonEncode(series.dynamicPositions),
           ),
+          genresJson: Value(_encodeGenres(series.genre)),
           rating: Value(series.rating),
           year: Value(_parseYear(series.year)),
           recency: Value(series.lastModifiedAt),
@@ -328,6 +364,13 @@ class CatalogRepository implements EpgProgrammeStore {
       default:
         throw ArgumentError.value(kind, 'kind', 'unknown catalog kind');
     }
+  }
+
+  /// JSON array for [CatalogItems.genresJson], or null when [genre] holds no
+  /// usable names.
+  static String? _encodeGenres(String? genre) {
+    final names = splitGenreNames(genre);
+    return names.isEmpty ? null : jsonEncode(names);
   }
 
   /// Parses a domain object's four-digit `year` string into the promoted
@@ -391,6 +434,7 @@ class CatalogRepository implements EpgProgrammeStore {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
     String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
@@ -399,7 +443,15 @@ class CatalogRepository implements EpgProgrammeStore {
   }) async {
     final query = _db.select(_db.catalogItems)
       ..where(
-        (t) => _itemFilter(t, sourceKey, kind, categoryId, search, ids),
+        (t) => _itemFilter(
+          t,
+          sourceKey: sourceKey,
+          kind: kind,
+          categoryId: categoryId,
+          search: search,
+          ids: ids,
+          genres: genres,
+        ),
       )
       ..orderBy(
         _orderingWithFavorites(sort, favoritesFirst, dynamicRankCategoryId),
@@ -419,6 +471,7 @@ class CatalogRepository implements EpgProgrammeStore {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
     String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
@@ -427,7 +480,15 @@ class CatalogRepository implements EpgProgrammeStore {
     final query = _db.selectOnly(table)
       ..addColumns([table.streamId])
       ..where(
-        _itemFilter(table, shownSource, kind, categoryId, search, ids),
+        _itemFilter(
+          table,
+          sourceKey: shownSource,
+          kind: kind,
+          categoryId: categoryId,
+          search: search,
+          ids: ids,
+          genres: genres,
+        ),
       )
       ..orderBy([
         for (final term in _orderingWithFavorites(
@@ -482,10 +543,7 @@ class CatalogRepository implements EpgProgrammeStore {
         tiebreaker,
       ],
       CatalogSort.yearAsc => [
-        (t) => OrderingTerm(
-          expression: t.year,
-          nulls: NullsOrder.last,
-        ),
+        (t) => OrderingTerm(expression: t.year, nulls: NullsOrder.last),
         tiebreaker,
       ],
       CatalogSort.recentDesc => [
@@ -493,10 +551,8 @@ class CatalogRepository implements EpgProgrammeStore {
         tiebreaker,
       ],
       CatalogSort.channelNumber => [
-        (t) => OrderingTerm(
-          expression: t.channelNumber,
-          nulls: NullsOrder.last,
-        ),
+        (t) =>
+            OrderingTerm(expression: t.channelNumber, nulls: NullsOrder.last),
         (t) => OrderingTerm(expression: t.nameSortKey),
         tiebreaker,
       ],
@@ -505,10 +561,7 @@ class CatalogRepository implements EpgProgrammeStore {
         tiebreaker,
       ],
       CatalogSort.nameNaturalDesc => [
-        (t) => OrderingTerm(
-          expression: t.nameSortKey,
-          mode: OrderingMode.desc,
-        ),
+        (t) => OrderingTerm(expression: t.nameSortKey, mode: OrderingMode.desc),
         tiebreaker,
       ],
     };
@@ -541,30 +594,43 @@ class CatalogRepository implements EpgProgrammeStore {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
   }) async {
     final count = _db.catalogItems.streamId.count();
     final query = _db.selectOnly(_db.catalogItems)
       ..addColumns([count])
       ..where(
-        _itemFilter(_db.catalogItems, sourceKey, kind, categoryId, search, ids),
+        _itemFilter(
+          _db.catalogItems,
+          sourceKey: sourceKey,
+          kind: kind,
+          categoryId: categoryId,
+          search: search,
+          ids: ids,
+          genres: genres,
+        ),
       );
     final row = await query.getSingle();
     return row.read(count) ?? 0;
   }
 
   Expression<bool> _itemFilter(
-    $CatalogItemsTable t,
-    String sourceKey,
-    String kind,
+    $CatalogItemsTable t, {
+    required String sourceKey,
+    required String kind,
     String? categoryId,
-    String? search, [
+    String? search,
     Set<int>? ids,
-  ]) {
+    Set<String>? genres,
+  }) {
     var predicate = t.sourceKey.equals(sourceKey) & t.kind.equals(kind);
     if (categoryId != null) {
       predicate = predicate & _categoryPredicate(t, categoryId);
     }
     if (ids != null) predicate = predicate & t.streamId.isIn(ids);
+    if (genres != null && genres.isNotEmpty) {
+      predicate = predicate & _genresPredicate(t, genres);
+    }
     final trimmed = search?.trim() ?? '';
     if (trimmed.isNotEmpty) {
       predicate = predicate & _likeContains(t.nameFold, trimmed);
@@ -572,14 +638,23 @@ class CatalogRepository implements EpgProgrammeStore {
     return predicate;
   }
 
+  /// Matches rows whose [CatalogItems.genresJson] contains any of [genres]
+  /// (OR semantics: selecting Action + Comedy shows both). The `"name"` form
+  /// keeps each match token-exact inside the JSON array.
+  Expression<bool> _genresPredicate($CatalogItemsTable t, Set<String> genres) {
+    Expression<bool>? predicate;
+    for (final genre in genres) {
+      final term = _like(t.genresJson, '%"${_escapeLike(genre)}"%');
+      predicate = predicate == null ? term : predicate | term;
+    }
+    return predicate!;
+  }
+
   /// Matches rows whose primary [CatalogItems.categoryId] is [categoryId] or
   /// whose multi-category JSON array contains it. The `"id"` form keeps the
   /// match token-exact inside the JSON string.
   Expression<bool> _categoryPredicate($CatalogItemsTable t, String categoryId) {
-    final inList = _like(
-      t.categoryIdsJson,
-      '%"${_escapeLike(categoryId)}"%',
-    );
+    final inList = _like(t.categoryIdsJson, '%"${_escapeLike(categoryId)}"%');
     return t.categoryId.equals(categoryId) | inList;
   }
 
@@ -648,6 +723,26 @@ class CatalogRepository implements EpgProgrammeStore {
           }),
         )
         .toList(growable: false);
+  }
+
+  // -------------------------------------------------------------------------
+  // Genres
+  // -------------------------------------------------------------------------
+
+  /// Every distinct genre in the [kind] catalog for [sourceKey], alphabetical.
+  /// Backs the Genres filter dialog; rebuilt on each [replaceItems].
+  Future<List<String>> genres({
+    required String sourceKey,
+    required String kind,
+  }) async {
+    final rows =
+        await (_db.select(_db.catalogGenres)
+              ..where(
+                (t) => t.sourceKey.equals(sourceKey) & t.kind.equals(kind),
+              )
+              ..orderBy([(t) => OrderingTerm(expression: t.genre)]))
+            .get();
+    return [for (final row in rows) row.genre];
   }
 
   // -------------------------------------------------------------------------
@@ -781,9 +876,7 @@ class CatalogRepository implements EpgProgrammeStore {
               ..where(
                 (t) =>
                     t.sourceKey.equals(source) &
-                    t.endMs.isBiggerOrEqualValue(
-                      cutoff.millisecondsSinceEpoch,
-                    ),
+                    t.endMs.isBiggerOrEqualValue(cutoff.millisecondsSinceEpoch),
               )
               ..orderBy([(t) => OrderingTerm(expression: t.startMs)]))
             .get();
@@ -808,10 +901,9 @@ class CatalogRepository implements EpgProgrammeStore {
     for (final op in ops) {
       rows += switch (op) {
         EpgReplaceChannels(:final byChannel) ||
-        EpgMergeIntoChannels(:final byChannel) => byChannel.values.fold(
-          0,
-          (n, list) => n + list.length,
-        ),
+        EpgMergeIntoChannels(
+          :final byChannel,
+        ) => byChannel.values.fold(0, (n, list) => n + list.length),
         EpgPruneBefore() => 0,
       };
     }
@@ -1049,6 +1141,7 @@ class CatalogRepository implements EpgProgrammeStore {
     await _db.transaction(() async {
       await _db.delete(_db.catalogItems).go();
       await _db.delete(_db.catalogCategories).go();
+      await _db.delete(_db.catalogGenres).go();
       await _db.delete(_db.epgProgrammes).go();
       await _db.delete(_db.kvCache).go();
     });
@@ -1065,10 +1158,8 @@ class CatalogRepository implements EpgProgrammeStore {
         .then((keys) => keys.toSet());
     return {
       ...await distinct(_db.catalogItems, _db.catalogItems.sourceKey),
-      ...await distinct(
-        _db.catalogCategories,
-        _db.catalogCategories.sourceKey,
-      ),
+      ...await distinct(_db.catalogCategories, _db.catalogCategories.sourceKey),
+      ...await distinct(_db.catalogGenres, _db.catalogGenres.sourceKey),
       ...await distinct(_db.epgProgrammes, _db.epgProgrammes.sourceKey),
     };
   }
@@ -1081,6 +1172,9 @@ class CatalogRepository implements EpgProgrammeStore {
       )..where((t) => t.sourceKey.equals(sourceKey))).go();
       await (_db.delete(
         _db.catalogCategories,
+      )..where((t) => t.sourceKey.equals(sourceKey))).go();
+      await (_db.delete(
+        _db.catalogGenres,
       )..where((t) => t.sourceKey.equals(sourceKey))).go();
       await (_db.delete(
         _db.epgProgrammes,
@@ -1110,6 +1204,9 @@ class CatalogRepository implements EpgProgrammeStore {
         _db.catalogCategories,
       )..where((t) => t.sourceKey.equals(to))).go();
       await (_db.delete(
+        _db.catalogGenres,
+      )..where((t) => t.sourceKey.equals(to))).go();
+      await (_db.delete(
         _db.epgProgrammes,
       )..where((t) => t.sourceKey.equals(to))).go();
       await (_db.update(_db.catalogItems)
@@ -1118,6 +1215,9 @@ class CatalogRepository implements EpgProgrammeStore {
       await (_db.update(_db.catalogCategories)
             ..where((t) => t.sourceKey.equals(from)))
           .write(CatalogCategoriesCompanion(sourceKey: Value(to)));
+      await (_db.update(_db.catalogGenres)
+            ..where((t) => t.sourceKey.equals(from)))
+          .write(CatalogGenresCompanion(sourceKey: Value(to)));
       await (_db.update(_db.epgProgrammes)
             ..where((t) => t.sourceKey.equals(from)))
           .write(EpgProgrammesCompanion(sourceKey: Value(to)));

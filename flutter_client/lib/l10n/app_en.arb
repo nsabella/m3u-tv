@@ -1274,6 +1274,19 @@
   "mediaSortTitleAsc": "Title (A-Z)",
   "mediaSortTitleDesc": "Title (Z-A)",
   "mediaSortFavoritesFirst": "Favorites First",
+  "mediaGenresButton": "Genres",
+  "mediaGenresButtonCount": "Genres ({count})",
+  "@mediaGenresButtonCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaGenresClear": "Clear All",
+  "mediaGenresEmpty": "No genres available",
+  "vodGenresDialogTitle": "Filter Movies by Genre",
+  "seriesGenresDialogTitle": "Filter Series by Genre",
   "liveTvSortDialogTitle": "Sort Channels By",
   "channelSortPlaylistOrder": "Playlist Order",
   "channelSortChannelNumber": "Channel Number",

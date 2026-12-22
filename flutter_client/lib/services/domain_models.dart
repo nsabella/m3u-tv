@@ -137,6 +137,7 @@ class VodItem {
     this.categoryId,
     this.categoryIds = const [],
     this.dynamicPositions = const {},
+    this.genre,
     this.rating,
     this.year,
     this.addedAt,
@@ -162,6 +163,11 @@ class VodItem {
   /// sort by popularity client-side.
   final Map<String, int> dynamicPositions;
 
+  /// Comma-separated genre names from m3u-editor's fork `genre` field on
+  /// `get_vod_streams` (TMDB names, e.g. "Action, Comedy"). Empty/null when
+  /// the provider row had no genre. Drives the Genres filter.
+  final String? genre;
+
   final double? rating;
 
   /// Four-digit release year from m3u-editor's `get_vod_streams` `year` field
@@ -182,6 +188,7 @@ class VodItem {
         categoryId: _asNullableString(json['category_id']),
         categoryIds: _asStringList(json['category_ids']),
         dynamicPositions: _asIntKeyMap(json['dynamic_positions']),
+        genre: nullIfBlank(_asNullableString(json['genre'])),
         rating: _asDoubleOrNull(json['rating']),
         year: _yearString(json['year']),
         addedAt: _epochSeconds(json['added']),
@@ -339,12 +346,7 @@ class VodInfo {
 /// compatibility for old m3u-tv clients that read `cast` via
 /// `_asNullableString(...)` - see plan `.omo/plans/cast-rich.md`.
 class CastMember {
-  const CastMember({
-    required this.name,
-    this.id,
-    this.character,
-    this.photo,
-  });
+  const CastMember({required this.name, this.id, this.character, this.photo});
 
   final String name;
   final int? id;
@@ -707,9 +709,7 @@ class Season {
         json['cover_big'] ?? json['cover'] ?? json['cover_tmdb'],
       ),
       overview: _asNullableString(json['overview']),
-      releaseDate: _asNullableString(
-        json['releaseDate'] ?? json['air_date'],
-      ),
+      releaseDate: _asNullableString(json['releaseDate'] ?? json['air_date']),
       trailerUrl: _youtubeTrailerUrl(json['youtube_trailer']),
     );
   }

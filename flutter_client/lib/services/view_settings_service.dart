@@ -270,10 +270,8 @@ enum AppFontSize {
 /// Persists non-credential view preferences such as the Live TV default layout
 /// and the EPG default starting view.
 class ViewSettingsService extends ChangeNotifier {
-  ViewSettingsService({
-    Map<String, Object?>? memory,
-    this.store,
-  }) : _memory = memory ?? <String, Object?>{};
+  ViewSettingsService({Map<String, Object?>? memory, this.store})
+    : _memory = memory ?? <String, Object?>{};
 
   static const liveTvLayoutKey = 'm3ue_tv_live_layout';
   static const epgStartViewKey = 'm3ue_tv_epg_start_view';
@@ -292,6 +290,10 @@ class ViewSettingsService extends ChangeNotifier {
   static const liveTvSortOptionKey = 'm3ue_tv_live_tv_sort_option';
   static const vodFavoritesFirstKey = 'm3ue_tv_vod_favorites_first';
   static const seriesFavoritesFirstKey = 'm3ue_tv_series_favorites_first';
+
+  /// FORK: genre names the Movies / Series screens filter by, comma-joined.
+  static const vodGenresKey = 'm3ue_tv_vod_genres';
+  static const seriesGenresKey = 'm3ue_tv_series_genres';
   static const liveTvFavoritesFirstKey = 'm3ue_tv_live_tv_favorites_first';
   static const matchRefreshRateKey = 'm3ue_tv_match_refresh_rate';
   static const deinterlaceKey = 'm3ue_tv_deinterlace';
@@ -413,14 +415,8 @@ class ViewSettingsService extends ChangeNotifier {
       storageKey: androidHomeWatchNextKey,
       accepts: _isBool,
     ),
-    'android_home_on_now': (
-      storageKey: androidHomeOnNowKey,
-      accepts: _isBool,
-    ),
-    'android_home_sports': (
-      storageKey: androidHomeSportsKey,
-      accepts: _isBool,
-    ),
+    'android_home_on_now': (storageKey: androidHomeOnNowKey, accepts: _isBool),
+    'android_home_sports': (storageKey: androidHomeSportsKey, accepts: _isBool),
     'navigation_sound_enabled': (
       storageKey: navigationSoundEnabledKey,
       accepts: _isBool,
@@ -539,10 +535,7 @@ class ViewSettingsService extends ChangeNotifier {
 
   Future<void> loadHiddenHomeRows() => _read(hiddenHomeRowsKey);
 
-  Future<void> setHomeRowShown(
-    String rowId, {
-    required bool shown,
-  }) async {
+  Future<void> setHomeRowShown(String rowId, {required bool shown}) async {
     final hidden = hiddenHomeRowIds;
     if (shown ? !hidden.remove(rowId) : !hidden.add(rowId)) return;
     await _write(hiddenHomeRowsKey, hidden.toList()..sort());
@@ -734,9 +727,7 @@ class ViewSettingsService extends ChangeNotifier {
   /// Synchronous access to the in-memory cached HDR setting.
   bool get hdrEnabledSync => (_cached(hdrEnabledKey) as bool?) ?? true;
 
-  Future<void> setHdrEnabled(
-    bool enabled,
-  ) async {
+  Future<void> setHdrEnabled(bool enabled) async {
     await _write(hdrEnabledKey, enabled);
     notifyListeners();
   }
@@ -756,9 +747,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get rememberMediaSortSync =>
       (_cached(rememberMediaSortKey) as bool?) ?? true;
 
-  Future<void> setRememberMediaSort(
-    bool value,
-  ) async {
+  Future<void> setRememberMediaSort(bool value) async {
     // Flipping this only changes what the next launch starts with: the
     // screens keep showing their current order, so Home must too.
     _vodBrowseOrder = vodBrowseOrder;
@@ -856,6 +845,37 @@ class ViewSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// FORK: the genre names the Movies screen filters by (empty = unfiltered),
+  /// remembered like the sort option - only read while [rememberMediaSort]
+  /// (Filter Persistence) is on, so off starts every launch unfiltered.
+  Set<String> get vodGenresSync =>
+      rememberMediaSortSync ? _genresFrom(_cached(vodGenresKey)) : const {};
+
+  Future<void> setVodGenres(Set<String> genres) async {
+    if (!rememberMediaSortSync) return;
+    await _write(vodGenresKey, _genresToStored(genres));
+    notifyListeners();
+  }
+
+  /// Series counterpart of [vodGenresSync], stored independently.
+  Set<String> get seriesGenresSync =>
+      rememberMediaSortSync ? _genresFrom(_cached(seriesGenresKey)) : const {};
+
+  Future<void> setSeriesGenres(Set<String> genres) async {
+    if (!rememberMediaSortSync) return;
+    await _write(seriesGenresKey, _genresToStored(genres));
+    notifyListeners();
+  }
+
+  static Set<String> _genresFrom(Object? raw) => {
+    if (raw is String)
+      for (final part in raw.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+  };
+
+  static String _genresToStored(Set<String> genres) =>
+      (genres.toList()..sort()).join(',');
+
   Future<ChannelSortOption> liveTvSortOption() async {
     final raw = await _readResolved(liveTvSortOptionKey);
     return ChannelSortOption.fromValue(raw as String?);
@@ -887,9 +907,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get vodFavoritesFirstSync =>
       (_cached(vodFavoritesFirstKey) as bool?) ?? true;
 
-  Future<void> setVodFavoritesFirst(
-    bool value,
-  ) async {
+  Future<void> setVodFavoritesFirst(bool value) async {
     final order = _vodBrowseOrder;
     if (order != null) {
       _vodBrowseOrder = (sort: order.sort, favoritesFirst: value);
@@ -908,9 +926,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get seriesFavoritesFirstSync =>
       (_cached(seriesFavoritesFirstKey) as bool?) ?? true;
 
-  Future<void> setSeriesFavoritesFirst(
-    bool value,
-  ) async {
+  Future<void> setSeriesFavoritesFirst(bool value) async {
     final order = _seriesBrowseOrder;
     if (order != null) {
       _seriesBrowseOrder = (sort: order.sort, favoritesFirst: value);
@@ -929,9 +945,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get liveTvFavoritesFirstSync =>
       (_cached(liveTvFavoritesFirstKey) as bool?) ?? true;
 
-  Future<void> setLiveTvFavoritesFirst(
-    bool value,
-  ) async {
+  Future<void> setLiveTvFavoritesFirst(bool value) async {
     final order = _liveTvBrowseOrder;
     if (order != null) {
       _liveTvBrowseOrder = (sort: order.sort, favoritesFirst: value);
@@ -959,9 +973,7 @@ class ViewSettingsService extends ChangeNotifier {
 
   static bool get _defaultMatchRefreshRate => HostPlatform.isTvOS;
 
-  Future<void> setMatchRefreshRate(
-    bool enabled,
-  ) async {
+  Future<void> setMatchRefreshRate(bool enabled) async {
     await _write(matchRefreshRateKey, enabled);
     notifyListeners();
   }
@@ -977,9 +989,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get showPlaybackDiagnosticsSync =>
       (_cached(showPlaybackDiagnosticsKey) as bool?) ?? false;
 
-  Future<void> setShowPlaybackDiagnostics(
-    bool enabled,
-  ) async {
+  Future<void> setShowPlaybackDiagnostics(bool enabled) async {
     await _write(showPlaybackDiagnosticsKey, enabled);
     notifyListeners();
   }
@@ -1011,9 +1021,7 @@ class ViewSettingsService extends ChangeNotifier {
   /// Synchronous access to the in-memory cached deinterlace setting.
   bool get deinterlaceSync => (_cached(deinterlaceKey) as bool?) ?? false;
 
-  Future<void> setDeinterlace(
-    bool enabled,
-  ) async {
+  Future<void> setDeinterlace(bool enabled) async {
     await _write(deinterlaceKey, enabled);
     notifyListeners();
   }
@@ -1030,9 +1038,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get hideOverlayOnStartSync =>
       (_cached(hideOverlayOnStartKey) as bool?) ?? false;
 
-  Future<void> setHideOverlayOnStart(
-    bool enabled,
-  ) async {
+  Future<void> setHideOverlayOnStart(bool enabled) async {
     await _write(hideOverlayOnStartKey, enabled);
     notifyListeners();
   }
@@ -1049,9 +1055,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get backMinimizesPlayerSync =>
       (_cached(backMinimizesPlayerKey) as bool?) ?? false;
 
-  Future<void> setBackMinimizesPlayer(
-    bool enabled,
-  ) async {
+  Future<void> setBackMinimizesPlayer(bool enabled) async {
     await _write(backMinimizesPlayerKey, enabled);
     notifyListeners();
   }
@@ -1069,9 +1073,7 @@ class ViewSettingsService extends ChangeNotifier {
   /// Synchronous access to the in-memory cached live pre-buffer setting.
   bool get prebufferLiveSync => (_cached(prebufferLiveKey) as bool?) ?? false;
 
-  Future<void> setPrebufferLive(
-    bool enabled,
-  ) async {
+  Future<void> setPrebufferLive(bool enabled) async {
     await _write(prebufferLiveKey, enabled);
     notifyListeners();
   }
@@ -1094,9 +1096,7 @@ class ViewSettingsService extends ChangeNotifier {
   static bool get _defaultBackgroundAudio =>
       HostPlatform.isAndroid || HostPlatform.isIOS;
 
-  Future<void> setBackgroundAudio(
-    bool enabled,
-  ) async {
+  Future<void> setBackgroundAudio(bool enabled) async {
     await _write(backgroundAudioKey, enabled);
     notifyListeners();
   }
@@ -1224,9 +1224,7 @@ class ViewSettingsService extends ChangeNotifier {
   bool get navigationSoundEnabledSync =>
       (_cached(navigationSoundEnabledKey) as bool?) ?? true;
 
-  Future<void> setNavigationSoundEnabled(
-    bool enabled,
-  ) async {
+  Future<void> setNavigationSoundEnabled(bool enabled) async {
     await _write(navigationSoundEnabledKey, enabled);
     notifyListeners();
   }

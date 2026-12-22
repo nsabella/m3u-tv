@@ -3644,6 +3644,42 @@ abstract class AppLocalizations {
   /// **'Favorites First'**
   String get mediaSortFavoritesFirst;
 
+  /// No description provided for @mediaGenresButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres'**
+  String get mediaGenresButton;
+
+  /// No description provided for @mediaGenresButtonCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres ({count})'**
+  String mediaGenresButtonCount(int count);
+
+  /// No description provided for @mediaGenresClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear All'**
+  String get mediaGenresClear;
+
+  /// No description provided for @mediaGenresEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No genres available'**
+  String get mediaGenresEmpty;
+
+  /// No description provided for @vodGenresDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter Movies by Genre'**
+  String get vodGenresDialogTitle;
+
+  /// No description provided for @seriesGenresDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter Series by Genre'**
+  String get seriesGenresDialogTitle;
+
   /// No description provided for @liveTvSortDialogTitle.
   ///
   /// In en, this message translates to:

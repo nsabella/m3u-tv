@@ -83,6 +83,28 @@ void main() {
       expect(item.dynamicPositions, isEmpty);
       expect(encodeVod(item).containsKey('dynamic_positions'), isFalse);
     });
+
+    test('round-trips the FK genre string (FORK)', () {
+      final item = VodItem.fromXtream(const {
+        'stream_id': 12,
+        'name': 'Home Alone',
+        'genre': 'Comedy, Family',
+      }, 'http://host/movie/12.mkv');
+
+      expect(item.genre, 'Comedy, Family');
+      expect(decodeVod(encodeVod(item)).genre, 'Comedy, Family');
+    });
+
+    test('treats a blank movie genre as absent', () {
+      final item = VodItem.fromXtream(const {
+        'stream_id': 13,
+        'name': 'Untagged',
+        'genre': '',
+      }, 'http://host/movie/13.mkv');
+
+      expect(item.genre, isNull);
+      expect(encodeVod(item).containsKey('genre'), isFalse);
+    });
   });
 
   group('series codec', () {

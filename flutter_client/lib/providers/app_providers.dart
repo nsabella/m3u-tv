@@ -13,6 +13,7 @@ import 'package:m3u_tv/services/app_state_controller.dart';
 import 'package:m3u_tv/services/app_version_service.dart';
 import 'package:m3u_tv/services/catalog_db/catalog_repository.dart';
 import 'package:m3u_tv/services/domain_models.dart';
+import 'package:m3u_tv/services/dynamic_categories.dart';
 import 'package:m3u_tv/services/epg_service.dart';
 import 'package:m3u_tv/services/favorites_service.dart';
 import 'package:m3u_tv/services/sports_models.dart';
@@ -70,9 +71,7 @@ final appStateControllerProvider = ChangeNotifierProvider<_AppStateProxy>((_) {
 /// )
 /// ```
 Override overrideAppState(AppStateController appState) =>
-    appStateControllerProvider.overrideWith(
-      (ref) => _AppStateProxy(appState),
-    );
+    appStateControllerProvider.overrideWith((ref) => _AppStateProxy(appState));
 
 // EpgService is its own ChangeNotifier — this provider subscribes directly to
 // EpgService.notifyListeners(), which fires only when EPG data loads.
@@ -93,7 +92,11 @@ final liveCategoriesProvider = Provider<List<Category>>((ref) {
 });
 
 final vodCategoriesProvider = Provider<List<Category>>((ref) {
-  return ref.watch(appStateControllerProvider).appState.vodCategories;
+  // FORK: when the editor has dynamic groups, those are the movie tabs; the
+  // provider's own groups stay hidden (see visibleMediaCategories).
+  return visibleMediaCategories(
+    ref.watch(appStateControllerProvider).appState.vodCategories,
+  );
 });
 
 /// SQLite catalog store (always present). Surfaces that have moved to windowed
@@ -103,7 +106,10 @@ final catalogRepositoryProvider = Provider<CatalogRepository>((ref) {
 });
 
 final seriesCategoriesProvider = Provider<List<Category>>((ref) {
-  return ref.watch(appStateControllerProvider).appState.seriesCategories;
+  // FORK: dynamic groups only, like vodCategoriesProvider.
+  return visibleMediaCategories(
+    ref.watch(appStateControllerProvider).appState.seriesCategories,
+  );
 });
 
 final isLoadingContentProvider = Provider<bool>((ref) {
@@ -221,11 +227,11 @@ final notificationStoreProvider = Provider<TvNotificationStore>((ref) {
 // Exposes the live notification broadcast stream so screens can subscribe
 // directly in initState — bypasses Riverpod change-detection timing issues
 // with ChangeNotifierProvider when the widget hasn't been built yet.
-final tvNotificationsStreamProvider = Provider<Stream<TvNotificationItem>>(
-  (ref) {
-    return ref.read(appStateControllerProvider).appState.tvNotifications;
-  },
-);
+final tvNotificationsStreamProvider = Provider<Stream<TvNotificationItem>>((
+  ref,
+) {
+  return ref.read(appStateControllerProvider).appState.tvNotifications;
+});
 
 /// Exposes the persisted view settings service so settings and feature screens
 /// can read and update layout preferences without touching credentials.

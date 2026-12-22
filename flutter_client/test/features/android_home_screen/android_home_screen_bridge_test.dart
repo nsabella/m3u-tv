@@ -34,7 +34,9 @@ class _FakeRepository extends Fake implements CatalogRepository {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
+    String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
     required int offset,
     required int limit,
@@ -54,6 +56,7 @@ class _FakeRepository extends Fake implements CatalogRepository {
     String? categoryId,
     String? search,
     Set<int>? ids,
+    Set<String>? genres,
   }) async => lineup.length;
 
   @override

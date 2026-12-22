@@ -43,6 +43,12 @@ class CatalogItems extends Table {
   /// the row belongs to no dynamic category.
   TextColumn get dynamicPositionsJson => text().nullable()();
 
+  /// JSON array of this row's trimmed genre names, from the domain object's
+  /// comma-separated `genre` string (VOD via m3u-editor's fork `genre` field,
+  /// series natively). Null when the provider reported no genre. Backs the
+  /// Genres filter's token-exact `LIKE` predicates.
+  TextColumn get genresJson => text().nullable()();
+
   RealColumn get rating => real().nullable()();
 
   /// Four-digit release year (VOD/Series only; null for live channels and
@@ -99,6 +105,20 @@ class CatalogCategories extends Table {
   Set<Column> get primaryKey => {sourceKey, kind, categoryId};
 }
 
+/// Distinct genre names per catalog, keyed by `(sourceKey, kind, genre)`.
+/// Rebuilt with the items on every replace so the Genres filter dialog can
+/// list what the catalog actually contains without scanning every row's
+/// [CatalogItems.genresJson].
+@DataClassName('CatalogGenreRow')
+class CatalogGenres extends Table {
+  TextColumn get sourceKey => text()();
+  TextColumn get kind => text()();
+  TextColumn get genre => text()();
+
+  @override
+  Set<Column> get primaryKey => {sourceKey, kind, genre};
+}
+
 /// EPG programmes, keyed by `(sourceKey, channelId, startMs)`. Replaces the
 /// capped `epgGuide` JSON blob `CacheService` persisted.
 @DataClassName('EpgProgrammeRow')
@@ -146,7 +166,13 @@ class KvCache extends Table {
 }
 
 @DriftDatabase(
-  tables: [CatalogItems, CatalogCategories, EpgProgrammes, KvCache],
+  tables: [
+    CatalogItems,
+    CatalogCategories,
+    CatalogGenres,
+    EpgProgrammes,
+    KvCache,
+  ],
 )
 class CatalogDatabase extends _$CatalogDatabase {
   CatalogDatabase(super.e);
@@ -174,7 +200,7 @@ class CatalogDatabase extends _$CatalogDatabase {
   ];
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -192,6 +218,10 @@ class CatalogDatabase extends _$CatalogDatabase {
         await (delete(
           kvCache,
         )..where((t) => t.key.equals('__ts_epgGuide'))).go();
+        // Tables added after v8 still need creating on this preserved path.
+        if (to >= 10) {
+          await m.createTable(catalogGenres);
+        }
         return;
       }
       for (final table in allTables) {

@@ -2037,6 +2037,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaSortFavoritesFirst => '收藏优先';
 
   @override
+  String get mediaGenresButton => '类型';
+
+  @override
+  String mediaGenresButtonCount(int count) {
+    return '类型（$count）';
+  }
+
+  @override
+  String get mediaGenresClear => '全部清除';
+
+  @override
+  String get mediaGenresEmpty => '没有可用的类型';
+
+  @override
+  String get vodGenresDialogTitle => '按类型筛选电影';
+
+  @override
+  String get seriesGenresDialogTitle => '按类型筛选剧集';
+
+  @override
   String get liveTvSortDialogTitle => '频道排序方式';
 
   @override

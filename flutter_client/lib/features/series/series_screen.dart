@@ -23,6 +23,8 @@ import 'package:m3u_tv/shared/formatters.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:m3u_tv/shared/media_category_nav.dart';
+import 'package:m3u_tv/shared/media_genre_filter.dart'; // FORK
+import 'package:m3u_tv/shared/media_genres.dart'; // FORK
 import 'package:m3u_tv/shared/media_sort.dart';
 import 'package:m3u_tv/shared/media_sort_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -84,6 +86,10 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
   Set<int> _favoriteIds = {};
   MediaSortOption _sortOption = MediaSortOption.defaultOrder;
   bool _favoritesFirst = true;
+
+  /// FORK: genres the grid is narrowed to (empty = unfiltered). Remembered
+  /// like the sort option, under Filter Persistence.
+  Set<String> _selectedGenres = const {};
   List<Series> _favoriteItems = const [];
   bool _favoritesLoadedOnce = false;
 
@@ -114,6 +120,9 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     super.initState();
     _sortOption = _initialSortOption();
     _favoritesFirst = _initialFavoritesFirst();
+    // FORK: sync for the same reason as the sort option - the first window
+    // configure must already apply the persisted filter.
+    _selectedGenres = ref.read(viewSettingsServiceProvider).seriesGenresSync;
     // Like Live TV and Home: pick up changes made elsewhere (a detail page,
     // a server sync) rather than only after this screen's own toggles.
     widget.favoritesService?.addListener(_onFavoritesChanged);
@@ -183,11 +192,13 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     final category = _selectedCategory;
     final categoryId = (category == null || category.isEmpty) ? null : category;
     final search = _appliedQuery.trim().isEmpty ? null : _appliedQuery.trim();
+    final genres = _selectedGenres.isEmpty ? null : _selectedGenres;
     return _window.configure(
       fetchPage: (offset, limit) => _repo.pageActiveItems<Series>(
         kind: kCatalogKindSeries,
         categoryId: categoryId,
         search: search,
+        genres: genres,
         sort: catalogSortFor(_sortOption),
         // FORK: dynamic categories default to their TMDB popularity rank.
         dynamicRankCategoryId: isDynamicCategoryId(categoryId)
@@ -201,6 +212,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
         kind: kCatalogKindSeries,
         categoryId: categoryId,
         search: search,
+        genres: genres,
       ),
     );
   }
@@ -287,6 +299,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     final ids = await _repo.activeIdsInOrder(
       kind: kCatalogKindSeries,
       categoryId: categoryId,
+      genres: _selectedGenres.isEmpty ? null : _selectedGenres,
       sort: catalogSortFor(_sortOption),
       dynamicRankCategoryId: isDynamicCategoryId(categoryId)
           ? categoryId
@@ -470,7 +483,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
       gridFocusScopeNode: _gridFocusNode,
       memoryKeyPrefix: 'series',
       onEntryFocusScopeReady: widget.onEntryFocusScopeReady,
-      leading: _buildSortButton(context),
+      leading: _buildFilterButtons(context),
     );
     final content = Expanded(
       child: isFavoritesTab
@@ -489,7 +502,15 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     if (!_favoritesLoadedOnce) {
       return const Center(child: AppLoadingIndicator());
     }
-    if (_favoriteItems.isEmpty) {
+    // FORK: the genre filter narrows Favorites too (in memory - it is a
+    // bounded lookup, not a windowed query).
+    final items = _selectedGenres.isEmpty
+        ? _favoriteItems
+        : [
+            for (final item in _favoriteItems)
+              if (matchesSelectedGenres(item.genre, _selectedGenres)) item,
+          ];
+    if (items.isEmpty) {
       return Center(
         child: Text(
           AppLocalizations.of(context).homeNoSeries,
@@ -497,7 +518,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
         ),
       );
     }
-    return _buildGrid(_sortedFavorites(_favoriteItems));
+    return _buildGrid(_sortedFavorites(items));
   }
 
   Widget _buildGrid(List<Series> items) {
@@ -552,26 +573,26 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     required bool autofocus,
     FocusNode? focusNode,
   }) => MediaPreviewCard(
-        posterStyle: true,
-        keepAlive: false,
-        autofocus: autofocus,
-        focusNode: focusNode,
-        item: MediaPreviewItem(
-          title: item.name,
-          imageUrl: item.coverUrl,
-          subtitle: item.year,
-          ratingLabel: item.rating == null ? null : formatRating(item.rating!),
-          fallbackIcon: Icons.tv,
-          isFavorite: _favoriteIds.contains(item.id),
-          onTap: () => widget.onSeriesSelect(item),
-          onLongTap: widget.favoritesService == null
-              ? null
-              : () async {
-                  await widget.favoritesService!.toggle(item.id);
-                  await _loadFavorites();
-                },
-        ),
-      );
+    posterStyle: true,
+    keepAlive: false,
+    autofocus: autofocus,
+    focusNode: focusNode,
+    item: MediaPreviewItem(
+      title: item.name,
+      imageUrl: item.coverUrl,
+      subtitle: item.year,
+      ratingLabel: item.rating == null ? null : formatRating(item.rating!),
+      fallbackIcon: Icons.tv,
+      isFavorite: _favoriteIds.contains(item.id),
+      onTap: () => widget.onSeriesSelect(item),
+      onLongTap: widget.favoritesService == null
+          ? null
+          : () async {
+              await widget.favoritesService!.toggle(item.id);
+              await _loadFavorites();
+            },
+    ),
+  );
 
   /// Windowed grid: same layout/focus wiring as [_buildGrid], but driven by
   /// [window] (paged from SQLite) instead of an in-memory list, and only
@@ -668,16 +689,31 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
 
   /// Rendered as [MediaCategoryNav.leading] in both layouts - alongside the
   /// vertical category list on TV/desktop, next to the "Filter" button on
-  /// mobile - so sorting is discoverable and one press away regardless of
-  /// layout, instead of hidden behind a press-and-hold on a category chip
-  /// that visually suggested a per-category action it wasn't. The label
-  /// doubles as a status indicator - see [mediaSortButtonLabel].
-  Widget _buildSortButton(BuildContext context) {
+  /// mobile - so sorting (and the FORK genre filter) is discoverable and one
+  /// press away regardless of layout, instead of hidden behind a
+  /// press-and-hold on a category chip that visually suggested a per-category
+  /// action it wasn't. Both labels double as status indicators - see
+  /// [mediaSortButtonLabel] and [mediaGenresButtonLabel].
+  Widget _buildFilterButtons(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return AppButton(
-      icon: Icons.sort,
-      label: mediaSortButtonLabel(l, _sortOption),
-      onPressed: () => _showSortMenu(context),
+    return Row(
+      children: [
+        Expanded(
+          child: AppButton(
+            icon: Icons.sort,
+            label: mediaSortButtonLabel(l, _sortOption),
+            onPressed: () => _showSortMenu(context),
+          ),
+        ),
+        const SizedBox(width: MediaBrowsingMetrics.chipGap),
+        Expanded(
+          child: AppButton(
+            icon: Icons.local_offer,
+            label: mediaGenresButtonLabel(l, _selectedGenres.length),
+            onPressed: () => _showGenreMenu(context),
+          ),
+        ),
+      ],
     );
   }
 
@@ -722,5 +758,31 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     if (favoritesFirstChanged) {
       unawaited(service.setSeriesFavoritesFirst(favoritesFirst));
     }
+  }
+
+  /// FORK: opens the "Genres" multi-select modal. The list is read fresh from
+  /// the catalog's genre facets on each open, so it always matches what the
+  /// grid can show. The selection is applied once the dialog closes (same
+  /// focus reason as the sort modal), and only persisted while Filter
+  /// Persistence is on - [ViewSettingsService.setSeriesGenres] enforces that.
+  Future<void> _showGenreMenu(BuildContext context) async {
+    final service = ref.read(viewSettingsServiceProvider);
+    final genres = await _repo.genres(
+      sourceKey: _repo.shownSource,
+      kind: kCatalogKindSeries,
+    );
+    if (!mounted || !context.mounted) return;
+    final selected = await showMediaGenreFilterDialog(
+      context,
+      title: AppLocalizations.of(context).seriesGenresDialogTitle,
+      genres: genres,
+      selected: _selectedGenres,
+    );
+    if (!mounted || selected == null || setEquals(selected, _selectedGenres)) {
+      return;
+    }
+    setState(() => _selectedGenres = selected);
+    _reconfigureWindow();
+    unawaited(service.setSeriesGenres(selected));
   }
 }

@@ -93,6 +93,17 @@ class $CatalogItemsTable extends CatalogItems
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _genresJsonMeta = const VerificationMeta(
+    'genresJson',
+  );
+  @override
+  late final GeneratedColumn<String> genresJson = GeneratedColumn<String>(
+    'genres_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _ratingMeta = const VerificationMeta('rating');
   @override
   late final GeneratedColumn<double> rating = GeneratedColumn<double>(
@@ -186,6 +197,7 @@ class $CatalogItemsTable extends CatalogItems
     categoryId,
     categoryIdsJson,
     dynamicPositionsJson,
+    genresJson,
     rating,
     year,
     recency,
@@ -269,6 +281,12 @@ class $CatalogItemsTable extends CatalogItems
           data['dynamic_positions_json']!,
           _dynamicPositionsJsonMeta,
         ),
+      );
+    }
+    if (data.containsKey('genres_json')) {
+      context.handle(
+        _genresJsonMeta,
+        genresJson.isAcceptableOrUnknown(data['genres_json']!, _genresJsonMeta),
       );
     }
     if (data.containsKey('rating')) {
@@ -373,6 +391,10 @@ class $CatalogItemsTable extends CatalogItems
         DriftSqlType.string,
         data['${effectivePrefix}dynamic_positions_json'],
       ),
+      genresJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}genres_json'],
+      ),
       rating: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}rating'],
@@ -441,6 +463,12 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
   /// Netflix, …) can be ordered by its own popularity rank in SQL. Null when
   /// the row belongs to no dynamic category.
   final String? dynamicPositionsJson;
+
+  /// JSON array of this row's trimmed genre names, from the domain object's
+  /// comma-separated `genre` string (VOD via m3u-editor's fork `genre` field,
+  /// series natively). Null when the provider reported no genre. Backs the
+  /// Genres filter's token-exact `LIKE` predicates.
+  final String? genresJson;
   final double? rating;
 
   /// Four-digit release year (VOD/Series only; null for live channels and
@@ -485,6 +513,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     this.categoryId,
     this.categoryIdsJson,
     this.dynamicPositionsJson,
+    this.genresJson,
     this.rating,
     this.year,
     this.recency,
@@ -510,6 +539,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     }
     if (!nullToAbsent || dynamicPositionsJson != null) {
       map['dynamic_positions_json'] = Variable<String>(dynamicPositionsJson);
+    }
+    if (!nullToAbsent || genresJson != null) {
+      map['genres_json'] = Variable<String>(genresJson);
     }
     if (!nullToAbsent || rating != null) {
       map['rating'] = Variable<double>(rating);
@@ -548,6 +580,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       dynamicPositionsJson: dynamicPositionsJson == null && nullToAbsent
           ? const Value.absent()
           : Value(dynamicPositionsJson),
+      genresJson: genresJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(genresJson),
       rating: rating == null && nullToAbsent
           ? const Value.absent()
           : Value(rating),
@@ -583,6 +618,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       dynamicPositionsJson: serializer.fromJson<String?>(
         json['dynamicPositionsJson'],
       ),
+      genresJson: serializer.fromJson<String?>(json['genresJson']),
       rating: serializer.fromJson<double?>(json['rating']),
       year: serializer.fromJson<int?>(json['year']),
       recency: serializer.fromJson<int?>(json['recency']),
@@ -605,6 +641,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       'categoryId': serializer.toJson<String?>(categoryId),
       'categoryIdsJson': serializer.toJson<String?>(categoryIdsJson),
       'dynamicPositionsJson': serializer.toJson<String?>(dynamicPositionsJson),
+      'genresJson': serializer.toJson<String?>(genresJson),
       'rating': serializer.toJson<double?>(rating),
       'year': serializer.toJson<int?>(year),
       'recency': serializer.toJson<int?>(recency),
@@ -625,6 +662,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     Value<String?> categoryId = const Value.absent(),
     Value<String?> categoryIdsJson = const Value.absent(),
     Value<String?> dynamicPositionsJson = const Value.absent(),
+    Value<String?> genresJson = const Value.absent(),
     Value<double?> rating = const Value.absent(),
     Value<int?> year = const Value.absent(),
     Value<int?> recency = const Value.absent(),
@@ -646,6 +684,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     dynamicPositionsJson: dynamicPositionsJson.present
         ? dynamicPositionsJson.value
         : this.dynamicPositionsJson,
+    genresJson: genresJson.present ? genresJson.value : this.genresJson,
     rating: rating.present ? rating.value : this.rating,
     year: year.present ? year.value : this.year,
     recency: recency.present ? recency.value : this.recency,
@@ -673,6 +712,9 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       dynamicPositionsJson: data.dynamicPositionsJson.present
           ? data.dynamicPositionsJson.value
           : this.dynamicPositionsJson,
+      genresJson: data.genresJson.present
+          ? data.genresJson.value
+          : this.genresJson,
       rating: data.rating.present ? data.rating.value : this.rating,
       year: data.year.present ? data.year.value : this.year,
       recency: data.recency.present ? data.recency.value : this.recency,
@@ -701,6 +743,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
           ..write('categoryId: $categoryId, ')
           ..write('categoryIdsJson: $categoryIdsJson, ')
           ..write('dynamicPositionsJson: $dynamicPositionsJson, ')
+          ..write('genresJson: $genresJson, ')
           ..write('rating: $rating, ')
           ..write('year: $year, ')
           ..write('recency: $recency, ')
@@ -723,6 +766,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     categoryId,
     categoryIdsJson,
     dynamicPositionsJson,
+    genresJson,
     rating,
     year,
     recency,
@@ -744,6 +788,7 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
           other.categoryId == this.categoryId &&
           other.categoryIdsJson == this.categoryIdsJson &&
           other.dynamicPositionsJson == this.dynamicPositionsJson &&
+          other.genresJson == this.genresJson &&
           other.rating == this.rating &&
           other.year == this.year &&
           other.recency == this.recency &&
@@ -763,6 +808,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
   final Value<String?> categoryId;
   final Value<String?> categoryIdsJson;
   final Value<String?> dynamicPositionsJson;
+  final Value<String?> genresJson;
   final Value<double?> rating;
   final Value<int?> year;
   final Value<int?> recency;
@@ -781,6 +827,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     this.categoryId = const Value.absent(),
     this.categoryIdsJson = const Value.absent(),
     this.dynamicPositionsJson = const Value.absent(),
+    this.genresJson = const Value.absent(),
     this.rating = const Value.absent(),
     this.year = const Value.absent(),
     this.recency = const Value.absent(),
@@ -800,6 +847,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     this.categoryId = const Value.absent(),
     this.categoryIdsJson = const Value.absent(),
     this.dynamicPositionsJson = const Value.absent(),
+    this.genresJson = const Value.absent(),
     this.rating = const Value.absent(),
     this.year = const Value.absent(),
     this.recency = const Value.absent(),
@@ -825,6 +873,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     Expression<String>? categoryId,
     Expression<String>? categoryIdsJson,
     Expression<String>? dynamicPositionsJson,
+    Expression<String>? genresJson,
     Expression<double>? rating,
     Expression<int>? year,
     Expression<int>? recency,
@@ -845,6 +894,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
       if (categoryIdsJson != null) 'category_ids_json': categoryIdsJson,
       if (dynamicPositionsJson != null)
         'dynamic_positions_json': dynamicPositionsJson,
+      if (genresJson != null) 'genres_json': genresJson,
       if (rating != null) 'rating': rating,
       if (year != null) 'year': year,
       if (recency != null) 'recency': recency,
@@ -866,6 +916,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     Value<String?>? categoryId,
     Value<String?>? categoryIdsJson,
     Value<String?>? dynamicPositionsJson,
+    Value<String?>? genresJson,
     Value<double?>? rating,
     Value<int?>? year,
     Value<int?>? recency,
@@ -885,6 +936,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
       categoryId: categoryId ?? this.categoryId,
       categoryIdsJson: categoryIdsJson ?? this.categoryIdsJson,
       dynamicPositionsJson: dynamicPositionsJson ?? this.dynamicPositionsJson,
+      genresJson: genresJson ?? this.genresJson,
       rating: rating ?? this.rating,
       year: year ?? this.year,
       recency: recency ?? this.recency,
@@ -925,6 +977,9 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
       map['dynamic_positions_json'] = Variable<String>(
         dynamicPositionsJson.value,
       );
+    }
+    if (genresJson.present) {
+      map['genres_json'] = Variable<String>(genresJson.value);
     }
     if (rating.present) {
       map['rating'] = Variable<double>(rating.value);
@@ -967,6 +1022,7 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
           ..write('categoryId: $categoryId, ')
           ..write('categoryIdsJson: $categoryIdsJson, ')
           ..write('dynamicPositionsJson: $dynamicPositionsJson, ')
+          ..write('genresJson: $genresJson, ')
           ..write('rating: $rating, ')
           ..write('year: $year, ')
           ..write('recency: $recency, ')
@@ -1390,6 +1446,268 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
           ..write('name: $name, ')
           ..write('parentId: $parentId, ')
           ..write('sortIndex: $sortIndex, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CatalogGenresTable extends CatalogGenres
+    with TableInfo<$CatalogGenresTable, CatalogGenreRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CatalogGenresTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceKeyMeta = const VerificationMeta(
+    'sourceKey',
+  );
+  @override
+  late final GeneratedColumn<String> sourceKey = GeneratedColumn<String>(
+    'source_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _genreMeta = const VerificationMeta('genre');
+  @override
+  late final GeneratedColumn<String> genre = GeneratedColumn<String>(
+    'genre',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [sourceKey, kind, genre];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'catalog_genres';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CatalogGenreRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source_key')) {
+      context.handle(
+        _sourceKeyMeta,
+        sourceKey.isAcceptableOrUnknown(data['source_key']!, _sourceKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceKeyMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('genre')) {
+      context.handle(
+        _genreMeta,
+        genre.isAcceptableOrUnknown(data['genre']!, _genreMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_genreMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sourceKey, kind, genre};
+  @override
+  CatalogGenreRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CatalogGenreRow(
+      sourceKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_key'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      genre: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}genre'],
+      )!,
+    );
+  }
+
+  @override
+  $CatalogGenresTable createAlias(String alias) {
+    return $CatalogGenresTable(attachedDatabase, alias);
+  }
+}
+
+class CatalogGenreRow extends DataClass implements Insertable<CatalogGenreRow> {
+  final String sourceKey;
+  final String kind;
+  final String genre;
+  const CatalogGenreRow({
+    required this.sourceKey,
+    required this.kind,
+    required this.genre,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source_key'] = Variable<String>(sourceKey);
+    map['kind'] = Variable<String>(kind);
+    map['genre'] = Variable<String>(genre);
+    return map;
+  }
+
+  CatalogGenresCompanion toCompanion(bool nullToAbsent) {
+    return CatalogGenresCompanion(
+      sourceKey: Value(sourceKey),
+      kind: Value(kind),
+      genre: Value(genre),
+    );
+  }
+
+  factory CatalogGenreRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CatalogGenreRow(
+      sourceKey: serializer.fromJson<String>(json['sourceKey']),
+      kind: serializer.fromJson<String>(json['kind']),
+      genre: serializer.fromJson<String>(json['genre']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sourceKey': serializer.toJson<String>(sourceKey),
+      'kind': serializer.toJson<String>(kind),
+      'genre': serializer.toJson<String>(genre),
+    };
+  }
+
+  CatalogGenreRow copyWith({String? sourceKey, String? kind, String? genre}) =>
+      CatalogGenreRow(
+        sourceKey: sourceKey ?? this.sourceKey,
+        kind: kind ?? this.kind,
+        genre: genre ?? this.genre,
+      );
+  CatalogGenreRow copyWithCompanion(CatalogGenresCompanion data) {
+    return CatalogGenreRow(
+      sourceKey: data.sourceKey.present ? data.sourceKey.value : this.sourceKey,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      genre: data.genre.present ? data.genre.value : this.genre,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CatalogGenreRow(')
+          ..write('sourceKey: $sourceKey, ')
+          ..write('kind: $kind, ')
+          ..write('genre: $genre')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(sourceKey, kind, genre);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CatalogGenreRow &&
+          other.sourceKey == this.sourceKey &&
+          other.kind == this.kind &&
+          other.genre == this.genre);
+}
+
+class CatalogGenresCompanion extends UpdateCompanion<CatalogGenreRow> {
+  final Value<String> sourceKey;
+  final Value<String> kind;
+  final Value<String> genre;
+  final Value<int> rowid;
+  const CatalogGenresCompanion({
+    this.sourceKey = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.genre = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CatalogGenresCompanion.insert({
+    required String sourceKey,
+    required String kind,
+    required String genre,
+    this.rowid = const Value.absent(),
+  }) : sourceKey = Value(sourceKey),
+       kind = Value(kind),
+       genre = Value(genre);
+  static Insertable<CatalogGenreRow> custom({
+    Expression<String>? sourceKey,
+    Expression<String>? kind,
+    Expression<String>? genre,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sourceKey != null) 'source_key': sourceKey,
+      if (kind != null) 'kind': kind,
+      if (genre != null) 'genre': genre,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CatalogGenresCompanion copyWith({
+    Value<String>? sourceKey,
+    Value<String>? kind,
+    Value<String>? genre,
+    Value<int>? rowid,
+  }) {
+    return CatalogGenresCompanion(
+      sourceKey: sourceKey ?? this.sourceKey,
+      kind: kind ?? this.kind,
+      genre: genre ?? this.genre,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sourceKey.present) {
+      map['source_key'] = Variable<String>(sourceKey.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (genre.present) {
+      map['genre'] = Variable<String>(genre.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CatalogGenresCompanion(')
+          ..write('sourceKey: $sourceKey, ')
+          ..write('kind: $kind, ')
+          ..write('genre: $genre, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2726,6 +3044,7 @@ abstract class _$CatalogDatabase extends GeneratedDatabase {
   late final $CatalogItemsTable catalogItems = $CatalogItemsTable(this);
   late final $CatalogCategoriesTable catalogCategories =
       $CatalogCategoriesTable(this);
+  late final $CatalogGenresTable catalogGenres = $CatalogGenresTable(this);
   late final $EpgProgrammesTable epgProgrammes = $EpgProgrammesTable(this);
   late final $KvCacheTable kvCache = $KvCacheTable(this);
   late final Index catalogItemsNameSort = Index(
@@ -2743,6 +3062,7 @@ abstract class _$CatalogDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     catalogItems,
     catalogCategories,
+    catalogGenres,
     epgProgrammes,
     kvCache,
     catalogItemsNameSort,
@@ -2760,6 +3080,7 @@ typedef $$CatalogItemsTableCreateCompanionBuilder =
       Value<String?> categoryId,
       Value<String?> categoryIdsJson,
       Value<String?> dynamicPositionsJson,
+      Value<String?> genresJson,
       Value<double?> rating,
       Value<int?> year,
       Value<int?> recency,
@@ -2780,6 +3101,7 @@ typedef $$CatalogItemsTableUpdateCompanionBuilder =
       Value<String?> categoryId,
       Value<String?> categoryIdsJson,
       Value<String?> dynamicPositionsJson,
+      Value<String?> genresJson,
       Value<double?> rating,
       Value<int?> year,
       Value<int?> recency,
@@ -2837,6 +3159,11 @@ class $$CatalogItemsTableFilterComposer
 
   ColumnFilters<String> get dynamicPositionsJson => $composableBuilder(
     column: $table.dynamicPositionsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get genresJson => $composableBuilder(
+    column: $table.genresJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2930,6 +3257,11 @@ class $$CatalogItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get genresJson => $composableBuilder(
+    column: $table.genresJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get rating => $composableBuilder(
     column: $table.rating,
     builder: (column) => ColumnOrderings(column),
@@ -3010,6 +3342,11 @@ class $$CatalogItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get genresJson => $composableBuilder(
+    column: $table.genresJson,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get rating =>
       $composableBuilder(column: $table.rating, builder: (column) => column);
 
@@ -3086,6 +3423,7 @@ class $$CatalogItemsTableTableManager
                 Value<String?> categoryId = const Value.absent(),
                 Value<String?> categoryIdsJson = const Value.absent(),
                 Value<String?> dynamicPositionsJson = const Value.absent(),
+                Value<String?> genresJson = const Value.absent(),
                 Value<double?> rating = const Value.absent(),
                 Value<int?> year = const Value.absent(),
                 Value<int?> recency = const Value.absent(),
@@ -3104,6 +3442,7 @@ class $$CatalogItemsTableTableManager
                 categoryId: categoryId,
                 categoryIdsJson: categoryIdsJson,
                 dynamicPositionsJson: dynamicPositionsJson,
+                genresJson: genresJson,
                 rating: rating,
                 year: year,
                 recency: recency,
@@ -3124,6 +3463,7 @@ class $$CatalogItemsTableTableManager
                 Value<String?> categoryId = const Value.absent(),
                 Value<String?> categoryIdsJson = const Value.absent(),
                 Value<String?> dynamicPositionsJson = const Value.absent(),
+                Value<String?> genresJson = const Value.absent(),
                 Value<double?> rating = const Value.absent(),
                 Value<int?> year = const Value.absent(),
                 Value<int?> recency = const Value.absent(),
@@ -3142,6 +3482,7 @@ class $$CatalogItemsTableTableManager
                 categoryId: categoryId,
                 categoryIdsJson: categoryIdsJson,
                 dynamicPositionsJson: dynamicPositionsJson,
+                genresJson: genresJson,
                 rating: rating,
                 year: year,
                 recency: recency,
@@ -3429,6 +3770,183 @@ typedef $$CatalogCategoriesTableProcessedTableManager =
         >,
       ),
       CatalogCategoryRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CatalogGenresTableCreateCompanionBuilder =
+    CatalogGenresCompanion Function({
+      required String sourceKey,
+      required String kind,
+      required String genre,
+      Value<int> rowid,
+    });
+typedef $$CatalogGenresTableUpdateCompanionBuilder =
+    CatalogGenresCompanion Function({
+      Value<String> sourceKey,
+      Value<String> kind,
+      Value<String> genre,
+      Value<int> rowid,
+    });
+
+class $$CatalogGenresTableFilterComposer
+    extends Composer<_$CatalogDatabase, $CatalogGenresTable> {
+  $$CatalogGenresTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get sourceKey => $composableBuilder(
+    column: $table.sourceKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get genre => $composableBuilder(
+    column: $table.genre,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CatalogGenresTableOrderingComposer
+    extends Composer<_$CatalogDatabase, $CatalogGenresTable> {
+  $$CatalogGenresTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get sourceKey => $composableBuilder(
+    column: $table.sourceKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get genre => $composableBuilder(
+    column: $table.genre,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CatalogGenresTableAnnotationComposer
+    extends Composer<_$CatalogDatabase, $CatalogGenresTable> {
+  $$CatalogGenresTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get sourceKey =>
+      $composableBuilder(column: $table.sourceKey, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get genre =>
+      $composableBuilder(column: $table.genre, builder: (column) => column);
+}
+
+class $$CatalogGenresTableTableManager
+    extends
+        RootTableManager<
+          _$CatalogDatabase,
+          $CatalogGenresTable,
+          CatalogGenreRow,
+          $$CatalogGenresTableFilterComposer,
+          $$CatalogGenresTableOrderingComposer,
+          $$CatalogGenresTableAnnotationComposer,
+          $$CatalogGenresTableCreateCompanionBuilder,
+          $$CatalogGenresTableUpdateCompanionBuilder,
+          (
+            CatalogGenreRow,
+            BaseReferences<
+              _$CatalogDatabase,
+              $CatalogGenresTable,
+              CatalogGenreRow
+            >,
+          ),
+          CatalogGenreRow,
+          PrefetchHooks Function()
+        > {
+  $$CatalogGenresTableTableManager(
+    _$CatalogDatabase db,
+    $CatalogGenresTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CatalogGenresTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CatalogGenresTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CatalogGenresTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> sourceKey = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> genre = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CatalogGenresCompanion(
+                sourceKey: sourceKey,
+                kind: kind,
+                genre: genre,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String sourceKey,
+                required String kind,
+                required String genre,
+                Value<int> rowid = const Value.absent(),
+              }) => CatalogGenresCompanion.insert(
+                sourceKey: sourceKey,
+                kind: kind,
+                genre: genre,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CatalogGenresTable, CatalogGenreRow>(table),
+                  BaseReferences<
+                    _$CatalogDatabase,
+                    $CatalogGenresTable,
+                    CatalogGenreRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CatalogGenresTableProcessedTableManager =
+    ProcessedTableManager<
+      _$CatalogDatabase,
+      $CatalogGenresTable,
+      CatalogGenreRow,
+      $$CatalogGenresTableFilterComposer,
+      $$CatalogGenresTableOrderingComposer,
+      $$CatalogGenresTableAnnotationComposer,
+      $$CatalogGenresTableCreateCompanionBuilder,
+      $$CatalogGenresTableUpdateCompanionBuilder,
+      (
+        CatalogGenreRow,
+        BaseReferences<_$CatalogDatabase, $CatalogGenresTable, CatalogGenreRow>,
+      ),
+      CatalogGenreRow,
       PrefetchHooks Function()
     >;
 typedef $$EpgProgrammesTableCreateCompanionBuilder =
@@ -4101,6 +4619,8 @@ class $CatalogDatabaseManager {
       $$CatalogItemsTableTableManager(_db, _db.catalogItems);
   $$CatalogCategoriesTableTableManager get catalogCategories =>
       $$CatalogCategoriesTableTableManager(_db, _db.catalogCategories);
+  $$CatalogGenresTableTableManager get catalogGenres =>
+      $$CatalogGenresTableTableManager(_db, _db.catalogGenres);
   $$EpgProgrammesTableTableManager get epgProgrammes =>
       $$EpgProgrammesTableTableManager(_db, _db.epgProgrammes);
   $$KvCacheTableTableManager get kvCache =>

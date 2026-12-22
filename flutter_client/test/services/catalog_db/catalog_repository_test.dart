@@ -15,6 +15,7 @@ VodItem _vod(
   double? rating,
   String? year,
   int? addedAt,
+  String? genre,
   Map<String, int> dynamicPositions = const {},
 }) => VodItem(
   id: id,
@@ -23,6 +24,7 @@ VodItem _vod(
   containerExtension: 'mp4',
   categoryId: category,
   dynamicPositions: dynamicPositions,
+  genre: genre,
   rating: rating,
   year: year,
   addedAt: addedAt,
@@ -172,10 +174,7 @@ void main() {
         limit: 10,
       );
       expect(page.map((v) => v.id), List.generate(10, (i) => 20 + i));
-      expect(
-        await repo.countItems(sourceKey: 's1', kind: kCatalogKindVod),
-        50,
-      );
+      expect(await repo.countItems(sourceKey: 's1', kind: kCatalogKindVod), 50);
     },
   );
 
@@ -445,15 +444,119 @@ void main() {
       ]);
     });
 
-    test('without a rank category the same rows keep insertion order', () async {
-      expect(await names(), ['Rank Two', 'Rank Zero', 'Rank One']);
+    test(
+      'without a rank category the same rows keep insertion order',
+      () async {
+        expect(await names(), ['Rank Two', 'Rank Zero', 'Rank One']);
+      },
+    );
+
+    test(
+      'a non-numeric rank category id is ignored, not interpolated',
+      () async {
+        expect(await names(dynamicRankCategoryId: "900000007' OR 1=1 --"), [
+          'Rank Two',
+          'Rank Zero',
+          'Rank One',
+        ]);
+      },
+    );
+  });
+
+  group('genre filter (FORK)', () {
+    setUp(() async {
+      // The *Active helpers the screens use read shownSource.
+      repo.shownSource = 's1';
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [
+          _vod(1, 'Action Only', genre: 'Action'),
+          _vod(2, 'Comedy Only', genre: 'Comedy'),
+          _vod(3, 'Both', genre: 'Action, Comedy'),
+          // Padding so a loose `LIKE '%Action%'` would match this too.
+          _vod(4, 'Actionable', genre: 'Drama'),
+          _vod(5, 'No Genre'),
+        ],
+      );
     });
 
-    test('a non-numeric rank category id is ignored, not interpolated', () async {
-      expect(await names(dynamicRankCategoryId: "900000007' OR 1=1 --"), [
-        'Rank Two',
-        'Rank Zero',
-        'Rank One',
+    Future<List<String>> names(Set<String>? genres) async {
+      final rows = await repo.pageActiveItems<VodItem>(
+        kind: kCatalogKindVod,
+        genres: genres,
+        offset: 0,
+        limit: 50,
+      );
+      return rows.map((v) => v.name).toList();
+    }
+
+    test('no selection matches everything', () async {
+      expect(await names(null), hasLength(5));
+      expect(await names(const {}), hasLength(5));
+    });
+
+    test('a single genre matches token-exactly', () async {
+      expect(await names({'Action'}), ['Action Only', 'Both']);
+    });
+
+    test('several genres match any of them (OR)', () async {
+      expect(await names({'Action', 'Comedy'}), [
+        'Action Only',
+        'Comedy Only',
+        'Both',
+      ]);
+    });
+
+    test('countActiveItems honors the same filter', () async {
+      expect(
+        await repo.countActiveItems(kind: kCatalogKindVod, genres: {'Comedy'}),
+        2,
+      );
+      expect(
+        await repo.activeIdsInOrder(kind: kCatalogKindVod, genres: {'Comedy'}),
+        [2, 3],
+      );
+    });
+
+    test("genres() lists the catalog's distinct facets, sorted", () async {
+      expect(await repo.genres(sourceKey: 's1', kind: kCatalogKindVod), [
+        'Action',
+        'Comedy',
+        'Drama',
+      ]);
+    });
+
+    test('replacing the catalog rebuilds the facets', () async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [_vod(9, 'Western', genre: 'Western')],
+      );
+      expect(await repo.genres(sourceKey: 's1', kind: kCatalogKindVod), [
+        'Western',
+      ]);
+    });
+
+    test('series carry genres too', () async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindSeries,
+        items: [
+          const Series(id: 1, name: 'Drama Show', genre: 'Drama'),
+          const Series(id: 2, name: 'Comic Show', genre: 'Comedy'),
+        ],
+      );
+      final rows = await repo.pageActiveItems<Series>(
+        kind: kCatalogKindSeries,
+        genres: {'Comedy'},
+        offset: 0,
+        limit: 10,
+      );
+      expect(rows.map((s) => s.name), ['Comic Show']);
+      expect(await repo.genres(sourceKey: 's1', kind: kCatalogKindSeries), [
+        'Comedy',
+        'Drama',
       ]);
     });
   });
@@ -498,10 +601,7 @@ void main() {
       }
 
       expectNaturalOrder(await liveNames(CatalogSort.nameNatural), sign: -1);
-      expectNaturalOrder(
-        await liveNames(CatalogSort.nameNaturalDesc),
-        sign: 1,
-      );
+      expectNaturalOrder(await liveNames(CatalogSort.nameNaturalDesc), sign: 1);
     });
 
     test(
@@ -542,10 +642,7 @@ void main() {
         await repo.countActiveItems(kind: kCatalogKindLive, ids: {1, 3}),
         2,
       );
-      expect(
-        await repo.countActiveItems(kind: kCatalogKindLive, ids: {}),
-        0,
-      );
+      expect(await repo.countActiveItems(kind: kCatalogKindLive, ids: {}), 0);
     });
 
     test(
@@ -849,11 +946,7 @@ void main() {
       await repo.replaceItems(
         sourceKey: CatalogRepository.defaultSource,
         kind: kCatalogKindVod,
-        items: [
-          _vod(1, 'One'),
-          _vod(2, 'Two'),
-          _vod(3, 'Three'),
-        ],
+        items: [_vod(1, 'One'), _vod(2, 'Two'), _vod(3, 'Three')],
       );
     });
 
