@@ -527,6 +527,58 @@ void main() {
       ]);
     });
 
+    test('non-ASCII genre names match their own filter', () async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [_vod(30, 'Nordic', genre: 'Énigme, Fantasy')],
+      );
+      // SQLite LIKE only case-folds ASCII, so the stored JSON is lower-cased
+      // to keep this matchable; the facet keeps the original spelling.
+      expect(await names({'Énigme'}), ['Nordic']);
+      // Byte order, so the non-ASCII name sorts after ASCII ones.
+      expect(await repo.genres(sourceKey: 's1', kind: kCatalogKindVod), [
+        'Fantasy',
+        'Énigme',
+      ]);
+    });
+
+    test('localized genre spellings fold into their English name', () async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [
+          _vod(31, 'Swedish Tag', genre: 'Äventyr, Komedi'),
+          _vod(32, 'French Tag', genre: 'Comédie'),
+        ],
+      );
+      expect(await names({'Comedy'}), ['Swedish Tag', 'French Tag']);
+      expect(await names({'Adventure'}), ['Swedish Tag']);
+      expect(await repo.genres(sourceKey: 's1', kind: kCatalogKindVod), [
+        'Adventure',
+        'Comedy',
+      ]);
+    });
+
+    test('slash-separated genre strings split into names', () async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [
+          _vod(20, 'Slashed', genre: 'Drama/Thriller'),
+          _vod(21, 'Spaced Slash', genre: 'Action / Comedy'),
+        ],
+      );
+      expect(await names({'Thriller'}), ['Slashed']);
+      expect(await names({'Comedy'}), ['Spaced Slash']);
+      expect(await repo.genres(sourceKey: 's1', kind: kCatalogKindVod), [
+        'Action',
+        'Comedy',
+        'Drama',
+        'Thriller',
+      ]);
+    });
+
     test('replacing the catalog rebuilds the facets', () async {
       await repo.replaceItems(
         sourceKey: 's1',

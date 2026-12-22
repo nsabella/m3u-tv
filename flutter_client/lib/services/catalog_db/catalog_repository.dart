@@ -367,10 +367,15 @@ class CatalogRepository implements EpgProgrammeStore {
   }
 
   /// JSON array for [CatalogItems.genresJson], or null when [genre] holds no
-  /// usable names.
+  /// usable names. Stored lower-cased so the filter's `LIKE` predicate matches
+  /// every name: SQLite case-folds ASCII only, so a stored `"Äventyr"` would
+  /// never match the predicate's lower-cased `%"äventyr"%`. The facet table
+  /// keeps the original spelling for display.
   static String? _encodeGenres(String? genre) {
     final names = splitGenreNames(genre);
-    return names.isEmpty ? null : jsonEncode(names);
+    return names.isEmpty
+        ? null
+        : jsonEncode([for (final name in names) name.toLowerCase()]);
   }
 
   /// Parses a domain object's four-digit `year` string into the promoted

@@ -707,9 +707,10 @@ void main() {
         await _settle(tester);
 
         expect(find.text('Filter'), findsOneWidget);
+        expect(find.text('Categories'), findsOneWidget);
         expect(find.text('Action'), findsNothing);
 
-        await tester.tap(find.text('Filter'));
+        await tester.tap(find.text('Categories'));
         await _settle(tester);
 
         expect(find.text('Action'), findsOneWidget);
@@ -1011,7 +1012,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Sort + genre Filter row, then the category "Categories" button.
         expect(find.text('Filter'), findsOneWidget);
+        expect(find.text('Categories'), findsOneWidget);
         expect(find.text('Sort'), findsOneWidget);
 
         await tester.tap(find.byIcon(Icons.sort));
@@ -1507,11 +1510,33 @@ void main() {
 
     Future<void> openGenres(
       WidgetTester tester, {
-      String label = 'Genres',
+      String label = 'Filter',
     }) async {
       await tester.tap(find.text(label));
       await _settle(tester);
     }
+
+    testWidgets('Back applies the selection like Close', (tester) async {
+      final repo = await _buildRepo(tester, items);
+      await tester.pumpWidget(
+        _TestApp(catalogRepository: repo, categories: categories),
+      );
+      await _settle(tester);
+
+      await openGenres(tester);
+      await tester.tap(find.text('Horror'));
+      await _settle(tester);
+
+      // The remote's Back button, routed like a system pop.
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      await navigator.maybePop();
+      await _settle(tester);
+
+      expect(find.text('Horror One'), findsOneWidget);
+      expect(find.text('Both One'), findsOneWidget);
+      expect(find.text('Western One'), findsNothing);
+      expect(find.text('Filter (1)'), findsOneWidget);
+    });
 
     testWidgets('the dialog lists genres and narrows the grid', (tester) async {
       final repo = await _buildRepo(tester, items);
@@ -1549,7 +1574,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Western One'), findsNothing);
 
-      await openGenres(tester, label: 'Genres (1)');
+      await openGenres(tester, label: 'Filter (1)');
       await tester.tap(find.text('Clear All'));
       await _settle(tester);
       await tester.tap(find.text('Close'));
@@ -1635,7 +1660,7 @@ void main() {
       expect(find.text('Western One'), findsOneWidget);
       expect(find.text('Both One'), findsOneWidget);
       expect(find.text('Horror One'), findsNothing);
-      expect(find.text('Genres (1)'), findsOneWidget);
+      expect(find.text('Filter (1)'), findsOneWidget);
     });
 
     testWidgets('the Favorites tab honors the genre filter', (tester) async {

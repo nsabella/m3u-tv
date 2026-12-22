@@ -696,23 +696,33 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
   /// [mediaSortButtonLabel] and [mediaGenresButtonLabel].
   Widget _buildFilterButtons(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final sortButton = AppButton(
+      icon: Icons.sort,
+      label: mediaSortButtonLabel(l, _sortOption),
+      onPressed: () => _showSortMenu(context),
+    );
+    final genreButton = AppButton(
+      icon: Icons.local_offer,
+      label: mediaGenresButtonLabel(l, _selectedGenres.length),
+      onPressed: () => _showGenreMenu(context),
+    );
+    // TV/desktop: the strip is a full-height column, so the buttons stack
+    // (Sort above Filter). Phones: they share the horizontal action row.
+    if (widget.useSidebarLayout) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          sortButton,
+          const SizedBox(height: MediaBrowsingMetrics.chipGap),
+          genreButton,
+        ],
+      );
+    }
     return Row(
       children: [
-        Expanded(
-          child: AppButton(
-            icon: Icons.sort,
-            label: mediaSortButtonLabel(l, _sortOption),
-            onPressed: () => _showSortMenu(context),
-          ),
-        ),
+        Expanded(child: sortButton),
         const SizedBox(width: MediaBrowsingMetrics.chipGap),
-        Expanded(
-          child: AppButton(
-            icon: Icons.local_offer,
-            label: mediaGenresButtonLabel(l, _selectedGenres.length),
-            onPressed: () => _showGenreMenu(context),
-          ),
-        ),
+        Expanded(child: genreButton),
       ],
     );
   }

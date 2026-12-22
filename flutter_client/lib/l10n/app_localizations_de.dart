@@ -77,7 +77,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get admin => 'Admin';
 
   @override
-  String get mediaCategoryFilterButton => 'Filter';
+  String get mediaCategoryFilterButton => 'Categories';
 
   @override
   String get mediaCategorySortButton => 'Sortieren';
@@ -2120,11 +2120,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get mediaSortFavoritesFirst => 'Favoriten zuerst';
 
   @override
-  String get mediaGenresButton => 'Genres';
+  String get mediaGenresButton => 'Filter';
 
   @override
   String mediaGenresButtonCount(int count) {
-    return 'Genres ($count)';
+    return 'Filter ($count)';
   }
 
   @override

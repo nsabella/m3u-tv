@@ -233,7 +233,7 @@ abstract class AppLocalizations {
   /// No description provided for @mediaCategoryFilterButton.
   ///
   /// In en, this message translates to:
-  /// **'Filter'**
+  /// **'Categories'**
   String get mediaCategoryFilterButton;
 
   /// No description provided for @mediaCategorySortButton.
@@ -3647,13 +3647,13 @@ abstract class AppLocalizations {
   /// No description provided for @mediaGenresButton.
   ///
   /// In en, this message translates to:
-  /// **'Genres'**
+  /// **'Filter'**
   String get mediaGenresButton;
 
   /// No description provided for @mediaGenresButtonCount.
   ///
   /// In en, this message translates to:
-  /// **'Genres ({count})'**
+  /// **'Filter ({count})'**
   String mediaGenresButtonCount(int count);
 
   /// No description provided for @mediaGenresClear.
