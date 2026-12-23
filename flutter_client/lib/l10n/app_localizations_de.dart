@@ -2099,7 +2099,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get seriesSortDialogTitle => 'Serien sortieren nach';
 
   @override
-  String get mediaSortDefault => 'Standard';
+  String get mediaSortDefault => 'Beliebt (Standard)';
+
+  @override
+  String get mediaSortTrendingToday => 'Heute im Trend';
+
+  @override
+  String get mediaSortTrendingWeek => 'Diese Woche im Trend';
 
   @override
   String get mediaSortRating => 'Bewertung';

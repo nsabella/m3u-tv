@@ -36,7 +36,7 @@ class _FakeRepository extends Fake implements CatalogRepository {
     Set<int>? ids,
     Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
-    String? dynamicRankCategoryId,
+    List<String> dynamicRankCategoryIds = const [],
     Set<int> favoritesFirst = const {},
     required int offset,
     required int limit,

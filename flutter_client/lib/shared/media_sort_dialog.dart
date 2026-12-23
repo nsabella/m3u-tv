@@ -28,6 +28,18 @@ Future<MediaSortOption?> showMediaSortDialog(
   final l = AppLocalizations.of(context);
   final options = <(IconData, String, MediaSortOption)>[
     (Icons.list_alt, l.mediaSortDefault, MediaSortOption.defaultOrder),
+    // FORK: TMDB trending ranks, ahead of popularity (the default) and the
+    // provider order.
+    (
+      Icons.local_fire_department,
+      l.mediaSortTrendingToday,
+      MediaSortOption.trendingToday,
+    ),
+    (
+      Icons.trending_up,
+      l.mediaSortTrendingWeek,
+      MediaSortOption.trendingWeek,
+    ),
     (Icons.sort_by_alpha, l.mediaSortTitleAsc, MediaSortOption.titleAsc),
     (Icons.sort_by_alpha, l.mediaSortTitleDesc, MediaSortOption.titleDesc),
     (Icons.star_rate, l.mediaSortRating, MediaSortOption.ratingDesc),

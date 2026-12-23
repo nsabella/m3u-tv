@@ -2016,7 +2016,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get seriesSortDialogTitle => '剧集排序';
 
   @override
-  String get mediaSortDefault => '默认';
+  String get mediaSortDefault => '热门（默认）';
+
+  @override
+  String get mediaSortTrendingToday => '今日热门';
+
+  @override
+  String get mediaSortTrendingWeek => '本周热门';
 
   @override
   String get mediaSortRating => '评分';

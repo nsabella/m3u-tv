@@ -77,7 +77,7 @@ class CatalogRepository implements EpgProgrammeStore {
     Set<int>? ids,
     Set<String>? genres, // FORK: genre filter
     CatalogSort sort = CatalogSort.providerOrder,
-    String? dynamicRankCategoryId,
+    List<String> dynamicRankCategoryIds = const [],
     Set<int> favoritesFirst = const {},
     required int offset,
     required int limit,
@@ -89,7 +89,7 @@ class CatalogRepository implements EpgProgrammeStore {
     ids: ids,
     genres: genres,
     sort: sort,
-    dynamicRankCategoryId: dynamicRankCategoryId,
+    dynamicRankCategoryIds: dynamicRankCategoryIds,
     favoritesFirst: favoritesFirst,
     offset: offset,
     limit: limit,
@@ -441,7 +441,7 @@ class CatalogRepository implements EpgProgrammeStore {
     Set<int>? ids,
     Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
-    String? dynamicRankCategoryId,
+    List<String> dynamicRankCategoryIds = const [],
     Set<int> favoritesFirst = const {},
     required int offset,
     required int limit,
@@ -459,7 +459,11 @@ class CatalogRepository implements EpgProgrammeStore {
         ),
       )
       ..orderBy(
-        _orderingWithFavorites(sort, favoritesFirst, dynamicRankCategoryId),
+        _orderingWithFavorites(
+          sort,
+          favoritesFirst,
+          dynamicRankCategoryIds,
+        ),
       )
       ..limit(limit, offset: offset);
     final rows = await query.get();
@@ -478,7 +482,7 @@ class CatalogRepository implements EpgProgrammeStore {
     Set<int>? ids,
     Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
-    String? dynamicRankCategoryId,
+    List<String> dynamicRankCategoryIds = const [],
     Set<int> favoritesFirst = const {},
   }) async {
     final table = _db.catalogItems;
@@ -499,7 +503,7 @@ class CatalogRepository implements EpgProgrammeStore {
         for (final term in _orderingWithFavorites(
           sort,
           favoritesFirst,
-          dynamicRankCategoryId,
+          dynamicRankCategoryIds,
         ))
           term(table),
       ]);
@@ -510,14 +514,14 @@ class CatalogRepository implements EpgProgrammeStore {
   List<OrderingTerm Function($CatalogItemsTable)> _orderingWithFavorites(
     CatalogSort sort,
     Set<int> favoritesFirst, [
-    String? dynamicRankCategoryId,
+    List<String> dynamicRankCategoryIds = const [],
   ]) => [
     if (favoritesFirst.isNotEmpty)
       (t) => OrderingTerm(
         expression: t.streamId.isIn(favoritesFirst),
         mode: OrderingMode.desc,
       ),
-    ..._orderingFor(sort, dynamicRankCategoryId),
+    ..._orderingFor(sort, dynamicRankCategoryIds),
   ];
 
   /// Ordering terms for [sort], always ending in [CatalogItems.sortIndex] as
@@ -528,17 +532,23 @@ class CatalogRepository implements EpgProgrammeStore {
   /// explicitly via `nulls: NullsOrder.last`.
   List<OrderingTerm Function($CatalogItemsTable)> _orderingFor(
     CatalogSort sort, [
-    String? dynamicRankCategoryId,
+    List<String> dynamicRankCategoryIds = const [],
   ]) {
     OrderingTerm tiebreaker($CatalogItemsTable t) =>
         OrderingTerm(expression: t.sortIndex);
-    final dynamicRank = _dynamicRankOrdering(dynamicRankCategoryId);
+    // FORK: one term per rank category, most specific first — e.g. Trending
+    // Today orders by the daily rank, then the weekly rank, then Popular, and
+    // only then by provider order. Unranked rows sort last at each level.
+    final dynamicRanks = [
+      for (final categoryId in dynamicRankCategoryIds)
+        ?_dynamicRankOrdering(categoryId),
+    ];
     return switch (sort) {
       // FORK: inside a dynamic category (Christmas, Netflix, …) the default
       // order is that category's own TMDB popularity rank, not the provider
       // order the full listing arrives in. Rows without a rank (should not
       // occur within the category) fall back to sortIndex.
-      CatalogSort.providerOrder => [?dynamicRank, tiebreaker],
+      CatalogSort.providerOrder => [...dynamicRanks, tiebreaker],
       CatalogSort.ratingDesc => [
         (t) => OrderingTerm(expression: t.rating, mode: OrderingMode.desc),
         tiebreaker,

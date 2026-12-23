@@ -2104,7 +2104,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get seriesSortDialogTitle => 'Ordenar series por';
 
   @override
-  String get mediaSortDefault => 'Predeterminado';
+  String get mediaSortDefault => 'Popular (predeterminado)';
+
+  @override
+  String get mediaSortTrendingToday => 'Tendencias de hoy';
+
+  @override
+  String get mediaSortTrendingWeek => 'Tendencias de esta semana';
 
   @override
   String get mediaSortRating => 'Calificación';

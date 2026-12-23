@@ -91,12 +91,18 @@ final liveCategoriesProvider = Provider<List<Category>>((ref) {
   return ref.watch(appStateControllerProvider).appState.liveCategories;
 });
 
+/// FORK: the unfiltered movie category list. Rank-only dynamic groups
+/// (Popular, Trending) are hidden from the tab strip by
+/// [visibleMediaCategories], but their ranks still drive the sort menu, so
+/// rank lookups read this list rather than [vodCategoriesProvider].
+final vodAllCategoriesProvider = Provider<List<Category>>((ref) {
+  return ref.watch(appStateControllerProvider).appState.vodCategories;
+});
+
 final vodCategoriesProvider = Provider<List<Category>>((ref) {
   // FORK: when the editor has dynamic groups, those are the movie tabs; the
   // provider's own groups stay hidden (see visibleMediaCategories).
-  return visibleMediaCategories(
-    ref.watch(appStateControllerProvider).appState.vodCategories,
-  );
+  return visibleMediaCategories(ref.watch(vodAllCategoriesProvider));
 });
 
 /// SQLite catalog store (always present). Surfaces that have moved to windowed
@@ -105,11 +111,14 @@ final catalogRepositoryProvider = Provider<CatalogRepository>((ref) {
   return ref.watch(appStateControllerProvider).appState.catalogRepository;
 });
 
+/// FORK: the unfiltered series category list - see [vodAllCategoriesProvider].
+final seriesAllCategoriesProvider = Provider<List<Category>>((ref) {
+  return ref.watch(appStateControllerProvider).appState.seriesCategories;
+});
+
 final seriesCategoriesProvider = Provider<List<Category>>((ref) {
   // FORK: dynamic groups only, like vodCategoriesProvider.
-  return visibleMediaCategories(
-    ref.watch(appStateControllerProvider).appState.seriesCategories,
-  );
+  return visibleMediaCategories(ref.watch(seriesAllCategoriesProvider));
 });
 
 final isLoadingContentProvider = Provider<bool>((ref) {

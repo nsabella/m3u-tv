@@ -177,7 +177,15 @@ enum MediaSortOption {
   titleAsc('titleAsc'),
 
   /// Title in natural order, Z-A.
-  titleDesc('titleDesc');
+  titleDesc('titleDesc'),
+
+  /// FORK: TMDB's daily trending rank, then the weekly rank, then Popular,
+  /// then the provider order.
+  trendingToday('trendingToday'),
+
+  /// FORK: TMDB's weekly trending rank, then Popular, then the provider
+  /// order.
+  trendingWeek('trendingWeek');
 
   const MediaSortOption(this.value);
   final String value;

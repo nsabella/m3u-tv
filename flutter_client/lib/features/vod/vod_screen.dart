@@ -11,7 +11,6 @@ import 'package:m3u_tv/services/catalog_db/catalog_codec.dart'
     show kCatalogKindVod;
 import 'package:m3u_tv/services/catalog_db/catalog_repository.dart';
 import 'package:m3u_tv/services/domain_models.dart';
-import 'package:m3u_tv/services/dynamic_categories.dart'; // FORK
 import 'package:m3u_tv/services/favorites_service.dart';
 import 'package:m3u_tv/services/view_settings_service.dart';
 import 'package:m3u_tv/shared/app_button.dart';
@@ -203,8 +202,9 @@ class _VodScreenState extends ConsumerState<VodScreen>
         search: search,
         genres: genres,
         sort: catalogSortFor(_sortOption),
-        // FORK: dynamic categories default to their TMDB popularity rank.
-        dynamicRankCategoryId: _dynamicRankCategoryId(categoryId),
+        // FORK: dynamic categories default to their TMDB popularity rank;
+        // the Trending sorts use the trending lists, then Popular.
+        dynamicRankCategoryIds: _dynamicRankCategoryIds(categoryId),
         favoritesFirst: _favoritesFirst ? _favoriteIds : const {},
         offset: offset,
         limit: limit,
@@ -218,20 +218,19 @@ class _VodScreenState extends ConsumerState<VodScreen>
     );
   }
 
-  /// FORK: the dynamic category whose rank map orders the grid. A dynamic
-  /// tab uses its own rank; the All tab uses the Popular group's, so the
-  /// catalogue opens in TMDB popularity order with the titles that list
-  /// doesn't rank (nulls last) following in provider order. Any other tab
-  /// (a provider group, Favorites) keeps provider order.
-  String? _dynamicRankCategoryId(String? categoryId) {
-    if (isDynamicCategoryId(categoryId)) {
-      return categoryId;
-    }
-    if (categoryId != null) {
-      return null;
-    }
-    return popularDynamicCategoryId(ref.read(vodCategoriesProvider));
-  }
+  /// FORK: the dynamic-category rank chain that orders the grid. The default
+  /// sort uses a dynamic tab's own rank, or the Popular group's on All, so
+  /// the catalogue opens in TMDB popularity order with the titles that list
+  /// doesn't rank (nulls last) following in provider order. Trending Today /
+  /// This Week order by TMDB's trending lists, then Popular, then provider
+  /// order. Any other tab (a provider group, Favorites) keeps provider order
+  /// unless a trending sort is selected. Reads the unfiltered categories: the
+  /// rank-only groups are hidden from the tabs but still supply the ranks.
+  List<String> _dynamicRankCategoryIds(String? categoryId) => mediaRankChainFor(
+    _sortOption,
+    ref.read(vodAllCategoriesProvider),
+    selectedCategoryId: categoryId,
+  );
 
   void _onQueryChanged(String value) {
     setState(() => _query = value);
@@ -317,7 +316,7 @@ class _VodScreenState extends ConsumerState<VodScreen>
       categoryId: categoryId,
       genres: _selectedGenres.isEmpty ? null : _selectedGenres, // FORK
       sort: catalogSortFor(_sortOption),
-      dynamicRankCategoryId: _dynamicRankCategoryId(categoryId),
+      dynamicRankCategoryIds: _dynamicRankCategoryIds(categoryId),
       favoritesFirst: _favoritesFirst ? _favoriteIds : const <int>{},
     );
     if (!mounted || generation != _revealGeneration) return;
@@ -410,6 +409,12 @@ class _VodScreenState extends ConsumerState<VodScreen>
     ratingOf: (item) => item.rating,
     yearOf: (item) => int.tryParse(item.year ?? ''),
     recencyOf: (item) => item.addedAt,
+    // FORK: the Trending sorts rank this list the same way as the SQL tabs.
+    ranksOf: (item) => item.dynamicPositions,
+    rankChain: mediaRankChainFor(
+      _sortOption,
+      ref.read(vodAllCategoriesProvider),
+    ),
   );
 
   /// Refreshes tab-count labels (total / favorites / per-category) when the

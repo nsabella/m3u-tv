@@ -183,9 +183,19 @@ void main() {
             final catalog = ref.watch(shown).$2;
             return catalog.categoriesFor(catalog.channels, '10');
           }),
+          // FORK: the rows read the unfiltered list for their rank chain, so
+          // expose the same catalog categories as raw.
+          vodAllCategoriesProvider.overrideWith((ref) {
+            final catalog = ref.watch(shown).$2;
+            return catalog.categoriesFor(catalog.movies, '20');
+          }),
           vodCategoriesProvider.overrideWith((ref) {
             final catalog = ref.watch(shown).$2;
             return catalog.categoriesFor(catalog.movies, '20');
+          }),
+          seriesAllCategoriesProvider.overrideWith((ref) {
+            final catalog = ref.watch(shown).$2;
+            return catalog.categoriesFor(catalog.series, '30');
           }),
           seriesCategoriesProvider.overrideWith((ref) {
             final catalog = ref.watch(shown).$2;

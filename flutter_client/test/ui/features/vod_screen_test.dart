@@ -427,7 +427,9 @@ void main() {
         // so the grid opens popularity-first instead of in provider order.
         expect(repo.dynamicRankCategoryIds, isNotEmpty);
         expect(
-          repo.dynamicRankCategoryIds.every((id) => id == '900000003'),
+          repo.dynamicRankCategoryIds.every(
+            (ids) => ids.length == 1 && ids.single == '900000003',
+          ),
           isTrue,
         );
         expect(find.text('Rank Zero'), findsOneWidget);
@@ -472,7 +474,7 @@ void main() {
       await _settle(tester);
 
       expect(repo.dynamicRankCategoryIds, isNotEmpty);
-      expect(repo.dynamicRankCategoryIds.every((id) => id == null), isTrue);
+      expect(repo.dynamicRankCategoryIds.every((ids) => ids.isEmpty), isTrue);
     });
 
     testWidgets('shows not configured message when not connected', (
@@ -910,9 +912,69 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Sort Movies By'), findsOneWidget);
-        expect(find.text('Default'), findsOneWidget);
+        expect(find.text('Popular (Default)'), findsOneWidget);
         expect(find.text('Rating'), findsOneWidget);
         expect(find.text('Close'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'selecting a Trending sort orders by the trending chain, then Popular',
+      (tester) async {
+        final repo = (await tester.runAsync(() async {
+          final db = CatalogDatabase.memory();
+          addTearDown(db.close);
+          final repo = _RecordingCatalogRepository(db);
+          await repo.replaceItems(
+            sourceKey: CatalogRepository.defaultSource,
+            kind: kCatalogKindVod,
+            items: sortItems,
+          );
+          return repo;
+        }))!;
+        // Names deliberately differ from the sort labels so the finders only
+        // match the dialog options, not the category tabs.
+        const categories = [
+          Category(id: '900000001', name: 'Pop', dynamicSource: 'popular'),
+          Category(
+            id: '900000002',
+            name: 'TWeek',
+            dynamicSource: 'trending',
+            dynamicTimeWindow: 'week',
+          ),
+          Category(
+            id: '900000003',
+            name: 'TToday',
+            dynamicSource: 'trending',
+            dynamicTimeWindow: 'day',
+          ),
+          Category(id: '20', name: 'Action'),
+        ];
+        await tester.pumpWidget(
+          _TestApp(catalogRepository: repo, categories: categories),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byIcon(Icons.sort));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Trending This Week'));
+        await tester.pumpAndSettle();
+
+        expect(repo.dynamicRankCategoryIds.last, [
+          '900000002',
+          '900000001',
+        ]);
+
+        await tester.tap(find.byIcon(Icons.sort));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Trending Today'));
+        await tester.pumpAndSettle();
+
+        expect(repo.dynamicRankCategoryIds.last, [
+          '900000003',
+          '900000002',
+          '900000001',
+        ]);
       },
     );
 
@@ -965,7 +1027,7 @@ void main() {
       // Now switch back to Default.
       await tester.tap(find.byIcon(Icons.sort));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Default'));
+      await tester.tap(find.text('Popular (Default)'));
       await tester.pumpAndSettle();
 
       expect(gridTitles(tester), [
@@ -1008,7 +1070,7 @@ void main() {
 
         final defaultCheck = find.descendant(
           of: find.ancestor(
-            of: find.text('Default'),
+            of: find.text('Popular (Default)'),
             matching: find.byType(Row),
           ),
           matching: find.byIcon(Icons.check),
@@ -1206,7 +1268,7 @@ void main() {
 
         await tester.tap(find.byIcon(Icons.sort));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Default'));
+        await tester.tap(find.text('Popular (Default)'));
         await tester.pumpAndSettle();
 
         expect(find.text('Sort'), findsOneWidget);
@@ -1836,6 +1898,13 @@ class _TestApp extends StatelessWidget {
       overrides: [
         isBootstrappingProvider.overrideWith((_) => false),
         isConfiguredProvider.overrideWith((_) => isConfigured),
+        // FORK: the screen reads the unfiltered list for its rank chain; the
+        // tests provide the visible list, so expose the same list as raw too.
+        vodAllCategoriesProvider.overrideWith(
+          (ref) => categoriesState == null
+              ? categories
+              : ref.watch(categoriesState!),
+        ),
         vodCategoriesProvider.overrideWith(
           (ref) => categoriesState == null
               ? categories
@@ -1869,7 +1938,7 @@ class _RecordingCatalogRepository extends CatalogRepository {
   // ignore: matching_super_parameters
   _RecordingCatalogRepository(super.db);
 
-  final List<String?> dynamicRankCategoryIds = [];
+  final List<List<String>> dynamicRankCategoryIds = [];
 
   @override
   Future<List<T>> pageActiveItems<T>({
@@ -1879,12 +1948,12 @@ class _RecordingCatalogRepository extends CatalogRepository {
     Set<int>? ids,
     Set<String>? genres,
     CatalogSort sort = CatalogSort.providerOrder,
-    String? dynamicRankCategoryId,
+    List<String> dynamicRankCategoryIds = const [],
     Set<int> favoritesFirst = const {},
     required int offset,
     required int limit,
   }) {
-    dynamicRankCategoryIds.add(dynamicRankCategoryId);
+    this.dynamicRankCategoryIds.add(dynamicRankCategoryIds);
     return super.pageActiveItems<T>(
       kind: kind,
       categoryId: categoryId,
@@ -1892,7 +1961,7 @@ class _RecordingCatalogRepository extends CatalogRepository {
       ids: ids,
       genres: genres,
       sort: sort,
-      dynamicRankCategoryId: dynamicRankCategoryId,
+      dynamicRankCategoryIds: dynamicRankCategoryIds,
       favoritesFirst: favoritesFirst,
       offset: offset,
       limit: limit,

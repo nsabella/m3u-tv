@@ -14,7 +14,9 @@ import 'package:m3u_tv/services/app_state_controller.dart';
 void main() {
   final providers = <String, ProviderListenable<Object?>>{
     'liveCategoriesProvider': liveCategoriesProvider,
+    'vodAllCategoriesProvider': vodAllCategoriesProvider,
     'vodCategoriesProvider': vodCategoriesProvider,
+    'seriesAllCategoriesProvider': seriesAllCategoriesProvider,
     'seriesCategoriesProvider': seriesCategoriesProvider,
     'catalogRepositoryProvider': catalogRepositoryProvider,
     'isLoadingContentProvider': isLoadingContentProvider,

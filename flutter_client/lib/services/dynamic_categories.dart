@@ -17,18 +17,29 @@ bool isDynamicCategoryId(String? categoryId) {
   return id != null && id >= kDynamicCategoryIdOffset;
 }
 
+/// FORK: dynamic sources that exist only to supply a sort rank. The app's
+/// sort menu orders by their TMDB lists, so their category tabs would be
+/// redundant — they stay in the category payload (the rank map is keyed by
+/// category id) but are hidden from the tab strip.
+const Set<String> kRankOnlyDynamicSources = {'popular', 'trending'};
+
 /// FORK: the category tabs a movies/series surface shows. Once the editor
 /// offers dynamic groups those are the app's browsing taxonomy, and the
 /// provider's own groups stay hidden: they still hold every title (that is
 /// what "All" lists), but browsing happens by dynamic group and by the Genres
-/// filter instead. Without any dynamic group every category is shown, so a
+/// filter instead. Rank-only groups (Popular, Trending Today/This Week) are
+/// hidden too. Without any dynamic group every category is shown, so a
 /// server that doesn't have the feature looks exactly as it did.
 List<Category> visibleMediaCategories(List<Category> categories) {
   final dynamicOnes = [
     for (final category in categories)
       if (isDynamicCategoryId(category.id)) category,
   ];
-  return dynamicOnes.isEmpty ? categories : dynamicOnes;
+  if (dynamicOnes.isEmpty) return categories;
+  return [
+    for (final category in dynamicOnes)
+      if (!kRankOnlyDynamicSources.contains(category.dynamicSource)) category,
+  ];
 }
 
 /// FORK: the category id of the playlist's Popular dynamic group (the
@@ -37,9 +48,28 @@ List<Category> visibleMediaCategories(List<Category> categories) {
 /// position in that group's TMDB list, and the repository orders unranked
 /// rows last. Null when the playlist has no Popular group (or it is empty),
 /// which leaves the All tab on provider order.
+///
+/// Pass the unfiltered category list: [visibleMediaCategories] hides the
+/// Popular tab, but its rank is still the default sort.
 String? popularDynamicCategoryId(List<Category> categories) {
   for (final category in categories) {
     if (category.dynamicSource == 'popular' &&
+        isDynamicCategoryId(category.id)) {
+      return category.id;
+    }
+  }
+  return null;
+}
+
+/// FORK: the category id of the playlist's trending dynamic group for the
+/// given TMDB [window] ('day' or 'week'). Both trending rules share the
+/// `trending` source, so the window is what distinguishes them; a trending
+/// category without a window is the editor's default, week. Null when the
+/// playlist has no such group.
+String? trendingDynamicCategoryId(List<Category> categories, String window) {
+  for (final category in categories) {
+    if (category.dynamicSource == 'trending' &&
+        (category.dynamicTimeWindow ?? 'week') == window &&
         isDynamicCategoryId(category.id)) {
       return category.id;
     }

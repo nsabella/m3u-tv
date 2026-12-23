@@ -43,6 +43,7 @@ class Category {
     required this.name,
     this.parentId = 0,
     this.dynamicSource,
+    this.dynamicTimeWindow,
   });
 
   final String id;
@@ -55,11 +56,18 @@ class Category {
   /// instead of by its user-chosen name.
   final String? dynamicSource;
 
+  /// FORK: the TMDB window ('day' or 'week') of a `trending` dynamic
+  /// category. Both trending rules share the `trending` source, so this is
+  /// what distinguishes "Trending Today" from "Trending This Week". Null on
+  /// every other category.
+  final String? dynamicTimeWindow;
+
   factory Category.fromXtream(Map<String, Object?> json) => Category(
     id: '${json['category_id'] ?? ''}',
     name: '${json['category_name'] ?? ''}',
     parentId: _asInt(json['parent_id']),
     dynamicSource: json['dynamic_source']?.toString(),
+    dynamicTimeWindow: json['dynamic_time_window']?.toString(),
   );
 
   @override
@@ -69,10 +77,12 @@ class Category {
           id == other.id &&
           name == other.name &&
           parentId == other.parentId &&
-          dynamicSource == other.dynamicSource;
+          dynamicSource == other.dynamicSource &&
+          dynamicTimeWindow == other.dynamicTimeWindow;
 
   @override
-  int get hashCode => Object.hash(id, name, parentId, dynamicSource);
+  int get hashCode =>
+      Object.hash(id, name, parentId, dynamicSource, dynamicTimeWindow);
 
   @override
   String toString() => 'Category(id: $id, name: $name)';

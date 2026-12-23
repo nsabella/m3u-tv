@@ -3605,8 +3605,20 @@ abstract class AppLocalizations {
   /// No description provided for @mediaSortDefault.
   ///
   /// In en, this message translates to:
-  /// **'Default'**
+  /// **'Popular (Default)'**
   String get mediaSortDefault;
+
+  /// No description provided for @mediaSortTrendingToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Trending Today'**
+  String get mediaSortTrendingToday;
+
+  /// No description provided for @mediaSortTrendingWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Trending This Week'**
+  String get mediaSortTrendingWeek;
 
   /// No description provided for @mediaSortRating.
   ///

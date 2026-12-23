@@ -424,12 +424,12 @@ void main() {
       );
     });
 
-    Future<List<String>> names({String? dynamicRankCategoryId}) async {
+    Future<List<String>> names({List<String> dynamicRankCategoryIds = const []}) async {
       final rows = await repo.pageItems<VodItem>(
         sourceKey: 's1',
         kind: kCatalogKindVod,
         categoryId: dynamicId,
-        dynamicRankCategoryId: dynamicRankCategoryId,
+        dynamicRankCategoryIds: dynamicRankCategoryIds,
         offset: 0,
         limit: 50,
       );
@@ -437,7 +437,7 @@ void main() {
     }
 
     test('default order inside a dynamic category is the TMDB rank', () async {
-      expect(await names(dynamicRankCategoryId: dynamicId), [
+      expect(await names(dynamicRankCategoryIds: [dynamicId]), [
         'Rank Zero',
         'Rank One',
         'Rank Two',
@@ -454,7 +454,7 @@ void main() {
     test(
       'a non-numeric rank category id is ignored, not interpolated',
       () async {
-        expect(await names(dynamicRankCategoryId: "900000007' OR 1=1 --"), [
+        expect(await names(dynamicRankCategoryIds: ["900000007' OR 1=1 --"]), [
           'Rank Two',
           'Rank Zero',
           'Rank One',
@@ -472,7 +472,7 @@ void main() {
         final rows = await repo.pageItems<VodItem>(
           sourceKey: 's1',
           kind: kCatalogKindVod,
-          dynamicRankCategoryId: dynamicId,
+          dynamicRankCategoryIds: [dynamicId],
           offset: 0,
           limit: 50,
         );
@@ -485,6 +485,72 @@ void main() {
         ]);
       },
     );
+  });
+
+  // FORK: Trending Today/This Week order by a chain of rank categories.
+  group('dynamic rank chain ordering', () {
+    const trendingId = '900000008';
+    const popularId = '900000009';
+
+    setUp(() async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [
+          // Trending ranks win over popularity ranks.
+          _vod(
+            1,
+            'Trending Zero',
+            category: '5',
+            dynamicPositions: {trendingId: 0, popularId: 5},
+          ),
+          _vod(
+            2,
+            'Trending One',
+            category: '5',
+            dynamicPositions: {trendingId: 1, popularId: 1},
+          ),
+          // Only ranked by Popular: comes after every trending-ranked row.
+          _vod(
+            3,
+            'Popular Zero',
+            category: '5',
+            dynamicPositions: {popularId: 0},
+          ),
+          // Unranked everywhere: provider order, last.
+          _vod(4, 'Unranked', category: '5'),
+        ],
+      );
+    });
+
+    Future<List<String>> names(List<String> chain) async {
+      final rows = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        dynamicRankCategoryIds: chain,
+        offset: 0,
+        limit: 50,
+      );
+      return rows.map((v) => v.name).toList();
+    }
+
+    test('each chain level applies in order, unranked rows last', () async {
+      expect(await names([trendingId, popularId]), [
+        'Trending Zero',
+        'Trending One',
+        'Popular Zero',
+        'Unranked',
+      ]);
+    });
+
+    test('a shorter chain falls back to the next level immediately', () async {
+      expect(await names([popularId]), [
+        'Popular Zero',
+        'Trending One',
+        'Trending Zero',
+        'Unranked',
+      ]);
+    });
   });
 
   group('genre filter (FORK)', () {

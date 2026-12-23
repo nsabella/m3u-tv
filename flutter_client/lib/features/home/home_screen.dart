@@ -20,7 +20,6 @@ import 'package:m3u_tv/services/catalog_db/catalog_codec.dart'
     show kCatalogKindSeries, kCatalogKindVod;
 import 'package:m3u_tv/services/catalog_db/catalog_repository.dart';
 import 'package:m3u_tv/services/domain_models.dart';
-import 'package:m3u_tv/services/dynamic_categories.dart'; // FORK
 import 'package:m3u_tv/services/favorites_service.dart';
 import 'package:m3u_tv/services/home_screen_config.dart';
 import 'package:m3u_tv/services/sports_channel_lookup.dart';
@@ -1452,8 +1451,14 @@ class _MoviesRowState extends ConsumerState<_MoviesRow> {
           kind: kCatalogKindVod,
           categoryId: key.$4,
           sort: catalogSortFor(key.$2.sort),
-          // FORK: dynamic categories default to their TMDB popularity rank.
-          dynamicRankCategoryId: isDynamicCategoryId(key.$4) ? key.$4 : null,
+          // FORK: dynamic categories default to their TMDB popularity rank;
+          // the Trending sorts use the trending lists, then Popular. The rank
+          // groups are hidden from the tab strip, so read the unfiltered list.
+          dynamicRankCategoryIds: mediaRankChainFor(
+            key.$2.sort,
+            ref.read(vodAllCategoriesProvider),
+            selectedCategoryId: key.$4,
+          ),
           favoritesFirst: key.$3,
           offset: 0,
           limit: widget.rowItemLimit,
@@ -1605,8 +1610,14 @@ class _SeriesRowState extends ConsumerState<_SeriesRow> {
           kind: kCatalogKindSeries,
           categoryId: key.$4,
           sort: catalogSortFor(key.$2.sort),
-          // FORK: dynamic categories default to their TMDB popularity rank.
-          dynamicRankCategoryId: isDynamicCategoryId(key.$4) ? key.$4 : null,
+          // FORK: dynamic categories default to their TMDB popularity rank;
+          // the Trending sorts use the trending lists, then Popular. The rank
+          // groups are hidden from the tab strip, so read the unfiltered list.
+          dynamicRankCategoryIds: mediaRankChainFor(
+            key.$2.sort,
+            ref.read(seriesAllCategoriesProvider),
+            selectedCategoryId: key.$4,
+          ),
           favoritesFirst: key.$3,
           offset: 0,
           limit: widget.rowItemLimit,

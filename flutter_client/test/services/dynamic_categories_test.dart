@@ -2,22 +2,54 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/dynamic_categories.dart';
 
-Category _category(String id, String name) => Category(id: id, name: name);
+Category _category(
+  String id,
+  String name, {
+  String? source,
+  String? window,
+}) => Category(
+  id: id,
+  name: name,
+  dynamicSource: source,
+  dynamicTimeWindow: window,
+);
 
 void main() {
   group('visibleMediaCategories (FORK)', () {
-    test('keeps only dynamic groups once any exist', () {
+    test('keeps browsable dynamic groups and hides the rank-only ones', () {
       final categories = [
         _category('10', '|EN| ACTION'),
         _category('900000029', 'Christmas'),
-        _category('20', '|EN| COMEDY'),
-        _category('900000003', 'Popular'),
+        _category('900000003', 'Popular', source: 'popular'),
+        _category(
+          '900000031',
+          'Trending Today',
+          source: 'trending',
+          window: 'day',
+        ),
+        _category(
+          '900000032',
+          'Trending This Week',
+          source: 'trending',
+          window: 'week',
+        ),
+        _category('900000004', 'Netflix', source: 'provider'),
       ];
 
       expect(visibleMediaCategories(categories).map((c) => c.name), [
         'Christmas',
-        'Popular',
+        'Netflix',
       ]);
+    });
+
+    test('does not fall back to provider groups when only rank-only '
+        'dynamic groups exist', () {
+      final categories = [
+        _category('10', '|EN| ACTION'),
+        _category('900000003', 'Popular', source: 'popular'),
+      ];
+
+      expect(visibleMediaCategories(categories), isEmpty);
     });
 
     test('returns the list unchanged when there is no dynamic group', () {
@@ -80,6 +112,45 @@ void main() {
 
       expect(popularDynamicCategoryId(categories), isNull);
       expect(popularDynamicCategoryId(const []), isNull);
+    });
+  });
+
+  group('trendingDynamicCategoryId (FORK)', () {
+    final categories = [
+      _category('900000031', 'Trending Today', source: 'trending', window: 'day'),
+      _category(
+        '900000032',
+        'Trending This Week',
+        source: 'trending',
+        window: 'week',
+      ),
+      _category('900000003', 'Popular', source: 'popular'),
+    ];
+
+    test('finds each trending group by its TMDB window', () {
+      expect(trendingDynamicCategoryId(categories, 'day'), '900000031');
+      expect(trendingDynamicCategoryId(categories, 'week'), '900000032');
+    });
+
+    test('a trending group without a window counts as week', () {
+      final noWindow = [
+        _category('900000040', 'Trending', source: 'trending'),
+      ];
+
+      expect(trendingDynamicCategoryId(noWindow, 'week'), '900000040');
+      expect(trendingDynamicCategoryId(noWindow, 'day'), isNull);
+    });
+
+    test('ignores a trending source outside the dynamic id range', () {
+      final regular = [
+        _category('20', 'Trending', source: 'trending', window: 'week'),
+      ];
+
+      expect(trendingDynamicCategoryId(regular, 'week'), isNull);
+    });
+
+    test('null when the playlist has no trending group', () {
+      expect(trendingDynamicCategoryId(const [], 'week'), isNull);
     });
   });
 }
