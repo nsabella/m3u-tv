@@ -23,17 +23,23 @@ EdgeInsets _padding(double scale) =>
     EdgeInsets.symmetric(horizontal: 20 * scale, vertical: 12 * scale);
 
 /// FORK: [AppButton.shrinkLabel] buttons sit in equal-width slots, where the
-/// standard inset wastes space the label needs and the standard height makes
-/// three of them dominate a phone's top bar; the pill still reads correctly
-/// shorter and tighter because it spans the whole slot.
+/// standard horizontal inset wastes the space the label needs; the pill still
+/// reads correctly with a tighter inset because it spans the whole slot.
+EdgeInsets _shrinkPadding(double scale) =>
+    EdgeInsets.symmetric(horizontal: 12 * scale, vertical: 12 * scale);
+
+/// FORK: [AppButton.compact] buttons go a step further than
+/// [AppButton.shrinkLabel] for the phone action row, where three of them would
+/// otherwise dominate the top bar: a shorter pill with a smaller icon/label.
 Size _compactMinSize(double scale) => Size(56 * scale, 34 * scale);
 EdgeInsets _compactPadding(double scale) =>
     EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 6 * scale);
-
-/// FORK: icon/label sizes for [AppButton.shrinkLabel] buttons, one step down
-/// from the standard 18pt icon and body label.
 const double _compactIconSize = 15;
-const double _compactFontSize = 13;
+
+/// Unscaled on purpose: the ambient `TextScaler` (FontSizeScope) already
+/// scales this, and multiplying by the scale again would compound on
+/// large-font devices. 15 ≈ the standard label size at the normal scale.
+const double _compactFontSize = 15;
 
 /// Icon-only buttons get a fixed square instead of [_minSize]'s flexible
 /// minimum — `ElevatedButton` (primary) and `IconButton` (tonal/destructive)
@@ -228,6 +234,7 @@ class AppButton extends StatelessWidget {
     this.inlineProgressValue,
     this.onLongPress,
     this.shrinkLabel = false,
+    this.compact = false,
   }) : assert(
          footer == null || inlineProgressValue == null,
          'footer and inlineProgressValue are alternate layouts for '
@@ -238,11 +245,16 @@ class AppButton extends StatelessWidget {
   final IconData? icon;
 
   /// FORK: lets the label ellipsize when the button is narrower than its
-  /// natural width, and renders the button compact (see the icon+label branch
-  /// in [build]). Opt in only where the enclosing layout bounds the width —
-  /// e.g. an [Expanded] slot in a row; in an unbounded context (horizontal
-  /// scroll strip) a flex child is a layout error.
+  /// natural width (see the icon+label branch in [build]). Opt in only where
+  /// the enclosing layout bounds the width — e.g. an [Expanded] slot in a
+  /// row; in an unbounded context (horizontal scroll strip) a flex child is
+  /// a layout error.
   final bool shrinkLabel;
+
+  /// FORK: renders the button a step smaller (shorter pill, smaller icon and
+  /// label) for the phone action row, where three buttons would otherwise
+  /// dominate the top bar. TV/desktop keep the standard size.
+  final bool compact;
 
   /// Small count badge overlaid on the button's corner (e.g. active
   /// Multiview tile count) instead of appending the count to [label].
@@ -290,11 +302,13 @@ class AppButton extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final scale = FontSizeScope.scaleOf(context);
     final baseStyle = FilledButton.styleFrom(
-      minimumSize: shrinkLabel ? _compactMinSize(scale) : _minSize(scale),
-      padding: shrinkLabel ? _compactPadding(scale) : _padding(scale),
+      minimumSize: compact ? _compactMinSize(scale) : _minSize(scale),
+      padding: compact
+          ? _compactPadding(scale)
+          : (shrinkLabel ? _shrinkPadding(scale) : _padding(scale)),
       // Without this Material re-expands every button's tap target to 48pt,
       // which would keep the compact variant at the standard height.
-      tapTargetSize: shrinkLabel ? MaterialTapTargetSize.shrinkWrap : null,
+      tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
     );
     final style = switch (variant) {
       AppButtonVariant.destructive => _ghostStyle(
@@ -363,25 +377,33 @@ class AppButton extends StatelessWidget {
                 label: Text(label),
               );
       } else {
-        // FORK: compact icon + label, built by hand rather than through the
-        // `.icon` constructors above so the label can shrink. Those own a
+        // FORK: icon + label built by hand rather than through the `.icon`
+        // constructors above so the label can shrink. Those own a
         // non-flexible Row internally, which overflows when the button is
         // squeezed into a narrow equal-width slot (the media screens'
         // one-third action row on phones). Opt-in only: a flex child in an
         // unbounded row (e.g. a horizontal scroll strip) is a layout error.
+        // [compact] is a separate step down; without it this renders at the
+        // standard size, just with a tighter inset.
         final child = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(icon, size: _compactIconSize * scale),
-            SizedBox(width: 6 * scale),
+            AppIcon(
+              icon,
+              size: (compact ? _compactIconSize : 18) * scale,
+            ),
+            SizedBox(width: (compact ? 6 : 8) * scale),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 // Size only: merges over the button's own label style
-                // (colour, weight).
-                style: TextStyle(fontSize: _compactFontSize * scale),
+                // (colour, weight). Unscaled here - the ambient TextScaler
+                // already scales it.
+                style: compact
+                    ? const TextStyle(fontSize: _compactFontSize)
+                    : null,
               ),
             ),
           ],

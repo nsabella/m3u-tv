@@ -486,12 +486,12 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
       onEntryFocusScopeReady: widget.onEntryFocusScopeReady,
       leading: widget.useSidebarLayout
           ? _buildFilterButtons(context)
-          : _buildSortButton(context),
+          : _buildSortButton(context, compact: true),
       // FORK: phones get the genre filter as its own action so the three
       // buttons share the row as equal thirds.
       extraActions: widget.useSidebarLayout
           ? const <Widget>[]
-          : [_buildGenreButton(context)],
+          : [_buildGenreButton(context, compact: true)],
     );
     final content = Expanded(
       child: isFavoritesTab
@@ -706,13 +706,15 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
   Widget _buildFilterButtons(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _buildSortButton(context),
+      _buildSortButton(context, compact: false),
       const SizedBox(height: MediaBrowsingMetrics.chipGap),
-      _buildGenreButton(context),
+      _buildGenreButton(context, compact: false),
     ],
   );
 
-  Widget _buildSortButton(BuildContext context) {
+  /// [compact] only on phones: the TV/desktop sidebar keeps the standard
+  /// button size.
+  Widget _buildSortButton(BuildContext context, {required bool compact}) {
     final l = AppLocalizations.of(context);
     return AppButton(
       icon: Icons.sort,
@@ -720,17 +722,19 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
       // Always in a width-bounded slot: the sidebar column, or one third of
       // the phone action row.
       shrinkLabel: true,
+      compact: compact,
       onPressed: () => _showSortMenu(context),
     );
   }
 
   /// FORK: the Genres filter button (see [mediaGenresButtonLabel]).
-  Widget _buildGenreButton(BuildContext context) {
+  Widget _buildGenreButton(BuildContext context, {required bool compact}) {
     final l = AppLocalizations.of(context);
     return AppButton(
       icon: Icons.local_offer,
       label: mediaGenresButtonLabel(l, _selectedGenres.length),
       shrinkLabel: true,
+      compact: compact,
       onPressed: () => _showGenreMenu(context),
     );
   }

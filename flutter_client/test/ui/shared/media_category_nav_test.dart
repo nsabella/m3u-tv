@@ -220,6 +220,7 @@ void main() {
                 label: 'Sort',
                 icon: Icons.sort,
                 shrinkLabel: true,
+                compact: true,
                 onPressed: () {},
               ),
               extraActions: [
@@ -227,6 +228,7 @@ void main() {
                   label: 'Genres (2)',
                   icon: Icons.local_offer,
                   shrinkLabel: true,
+                  compact: true,
                   onPressed: () {},
                 ),
               ],
@@ -253,6 +255,46 @@ void main() {
         );
       }
     });
+
+    testWidgets(
+      'a shrinkLabel action without compact keeps the standard size',
+      (
+        tester,
+      ) async {
+        // TV/desktop pass shrinkLabel without compact, so the sidebar buttons
+        // stay at the standard height.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(useMaterial3: true),
+            home: Scaffold(
+              body: MediaCategoryNav(
+                useSidebarLayout: false,
+                query: '',
+                onQueryChanged: (_) {},
+                searchHint: 'Search...',
+                tabs: const [CategoryTabData(id: '', name: 'All')],
+                selectedId: '',
+                onSelected: (_) {},
+                filterButtonLabel: 'Filter',
+                filterScreenTitle: 'Categories',
+                leading: AppButton(
+                  label: 'Sort',
+                  icon: Icons.sort,
+                  shrinkLabel: true,
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getSize(find.widgetWithText(AppButton, 'Sort')).height,
+          greaterThanOrEqualTo(48),
+        );
+      },
+    );
 
     testWidgets('hides Filter button when tabs is empty', (tester) async {
       await tester.pumpWidget(

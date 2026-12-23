@@ -278,6 +278,7 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
           // FORK: equal-width thirds can be narrow on phones; ellipsize and
           // go compact rather than overflow (the row bounds each width).
           shrinkLabel: true,
+          compact: true,
           onPressed: () => _openFilterScreen(context),
         ),
       if (widget.trailing != null) widget.trailing!,
