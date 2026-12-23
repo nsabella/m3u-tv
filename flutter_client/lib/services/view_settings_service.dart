@@ -857,7 +857,7 @@ class ViewSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Series counterpart of [vodGenresSync], stored independently.
+  /// FORK: series counterpart of [vodGenresSync], stored independently.
   Set<String> get seriesGenresSync =>
       rememberMediaSortSync ? _genresFrom(_cached(seriesGenresKey)) : const {};
 
@@ -867,6 +867,7 @@ class ViewSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  // FORK: genre-list persistence helpers for the Genres filter.
   static Set<String> _genresFrom(Object? raw) => {
     if (raw is String)
       for (final part in raw.split(','))

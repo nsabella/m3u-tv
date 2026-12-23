@@ -75,7 +75,7 @@ class CatalogRepository implements EpgProgrammeStore {
     String? categoryId,
     String? search,
     Set<int>? ids,
-    Set<String>? genres,
+    Set<String>? genres, // FORK: genre filter
     CatalogSort sort = CatalogSort.providerOrder,
     String? dynamicRankCategoryId,
     Set<int> favoritesFirst = const {},
@@ -247,7 +247,7 @@ class CatalogRepository implements EpgProgrammeStore {
           batch.insert(db.catalogItems, row, mode: InsertMode.insertOrReplace);
         }
       });
-      // Rebuild the genre facet list from the same items, so the Genres
+      // FORK: rebuild the genre facet list from the same items, so the Genres
       // dialog lists exactly what this catalog contains without scanning
       // every row's genresJson.
       final genres = <String>{
@@ -274,8 +274,8 @@ class CatalogRepository implements EpgProgrammeStore {
     });
   }
 
-  /// Trimmed, non-empty genre names from a domain object's comma-separated
-  /// `genre` string. Live channels have no genre.
+  /// FORK: trimmed, non-empty genre names from a domain object's
+  /// comma-separated `genre` string. Live channels have no genre.
   static List<String> _genreNames(String kind, Object item) =>
       splitGenreNames(switch (kind) {
         kCatalogKindVod => (item as VodItem).genre,
@@ -329,7 +329,7 @@ class CatalogRepository implements EpgProgrammeStore {
                 ? null
                 : jsonEncode(vod.dynamicPositions),
           ),
-          genresJson: Value(_encodeGenres(vod.genre)),
+          genresJson: Value(_encodeGenres(vod.genre)), // FORK: genre filter
           rating: Value(vod.rating),
           year: Value(_parseYear(vod.year)),
           recency: Value(vod.addedAt),
@@ -354,7 +354,7 @@ class CatalogRepository implements EpgProgrammeStore {
                 ? null
                 : jsonEncode(series.dynamicPositions),
           ),
-          genresJson: Value(_encodeGenres(series.genre)),
+          genresJson: Value(_encodeGenres(series.genre)), // FORK: genre filter
           rating: Value(series.rating),
           year: Value(_parseYear(series.year)),
           recency: Value(series.lastModifiedAt),
@@ -366,8 +366,8 @@ class CatalogRepository implements EpgProgrammeStore {
     }
   }
 
-  /// JSON array for [CatalogItems.genresJson], or null when [genre] holds no
-  /// usable names. Stored lower-cased so the filter's `LIKE` predicate matches
+  /// FORK: JSON array for [CatalogItems.genresJson], or null when [genre]
+  /// holds no usable names. Stored lower-cased so the filter's `LIKE` matches
   /// every name: SQLite case-folds ASCII only, so a stored `"Äventyr"` would
   /// never match the predicate's lower-cased `%"äventyr"%`. The facet table
   /// keeps the original spelling for display.
@@ -643,9 +643,9 @@ class CatalogRepository implements EpgProgrammeStore {
     return predicate;
   }
 
-  /// Matches rows whose [CatalogItems.genresJson] contains any of [genres]
-  /// (OR semantics: selecting Action + Comedy shows both). The `"name"` form
-  /// keeps each match token-exact inside the JSON array.
+  /// FORK: matches rows whose [CatalogItems.genresJson] contains any of
+  /// [genres] (OR semantics: selecting Action + Comedy shows both). The
+  /// `"name"` form keeps each match token-exact inside the JSON array.
   Expression<bool> _genresPredicate($CatalogItemsTable t, Set<String> genres) {
     Expression<bool>? predicate;
     for (final genre in genres) {
@@ -734,8 +734,9 @@ class CatalogRepository implements EpgProgrammeStore {
   // Genres
   // -------------------------------------------------------------------------
 
-  /// Every distinct genre in the [kind] catalog for [sourceKey], alphabetical.
-  /// Backs the Genres filter dialog; rebuilt on each [replaceItems].
+  /// FORK: every distinct genre in the [kind] catalog for [sourceKey],
+  /// alphabetical. Backs the Genres filter dialog; rebuilt on each
+  /// [replaceItems].
   Future<List<String>> genres({
     required String sourceKey,
     required String kind,

@@ -163,9 +163,9 @@ class VodItem {
   /// sort by popularity client-side.
   final Map<String, int> dynamicPositions;
 
-  /// Comma-separated genre names from m3u-editor's fork `genre` field on
-  /// `get_vod_streams` (TMDB names, e.g. "Action, Comedy"). Empty/null when
-  /// the provider row had no genre. Drives the Genres filter.
+  /// FORK: comma-separated genre names from m3u-editor's fork `genre` field
+  /// on `get_vod_streams` (TMDB names, e.g. "Action, Comedy"). Empty/null
+  /// when the provider row had no genre. Drives the Genres filter.
   final String? genre;
 
   final double? rating;

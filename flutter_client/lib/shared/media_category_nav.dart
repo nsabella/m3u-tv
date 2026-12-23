@@ -275,8 +275,8 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
         AppButton(
           label: widget.filterButtonLabel,
           icon: Icons.filter_list,
-          // Equal-width thirds can be narrow on phones; ellipsize rather
-          // than overflow (the row bounds each button's width).
+          // FORK: equal-width thirds can be narrow on phones; ellipsize and
+          // go compact rather than overflow (the row bounds each width).
           shrinkLabel: true,
           onPressed: () => _openFilterScreen(context),
         ),
@@ -317,6 +317,9 @@ class MediaCategoryNavState extends State<MediaCategoryNav> {
   /// labels truncate with an ellipsis rather than overflowing (see
   /// `AppButton`).
   Widget _buildActionButtonsRow(List<Widget> actionButtons) {
+    // FORK: raised from 2 to 3 so the movies/series Sort + Filter + Genres
+    // row shares equal thirds on phones (four or more, e.g. Live TV's, still
+    // scroll).
     if (actionButtons.length > 3) {
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,

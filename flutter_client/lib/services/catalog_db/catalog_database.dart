@@ -43,10 +43,10 @@ class CatalogItems extends Table {
   /// the row belongs to no dynamic category.
   TextColumn get dynamicPositionsJson => text().nullable()();
 
-  /// JSON array of this row's trimmed genre names, from the domain object's
-  /// comma-separated `genre` string (VOD via m3u-editor's fork `genre` field,
-  /// series natively). Null when the provider reported no genre. Backs the
-  /// Genres filter's token-exact `LIKE` predicates.
+  /// FORK: JSON array of this row's trimmed, lower-cased genre names, from
+  /// the domain object's comma-separated `genre` string (VOD via m3u-editor's
+  /// fork `genre` field, series natively). Null when the provider reported no
+  /// genre. Backs the Genres filter's token-exact `LIKE` predicates.
   TextColumn get genresJson => text().nullable()();
 
   RealColumn get rating => real().nullable()();
@@ -105,7 +105,7 @@ class CatalogCategories extends Table {
   Set<Column> get primaryKey => {sourceKey, kind, categoryId};
 }
 
-/// Distinct genre names per catalog, keyed by `(sourceKey, kind, genre)`.
+/// FORK: distinct genre names per catalog, keyed by `(sourceKey, kind, genre)`.
 /// Rebuilt with the items on every replace so the Genres filter dialog can
 /// list what the catalog actually contains without scanning every row's
 /// [CatalogItems.genresJson].
@@ -199,6 +199,7 @@ class CatalogDatabase extends _$CatalogDatabase {
     '$databaseFileName-shm',
   ];
 
+  // FORK: 9 added dynamic_positions_json, 10 added genres_json + CatalogGenres.
   @override
   int get schemaVersion => 10;
 
@@ -218,7 +219,8 @@ class CatalogDatabase extends _$CatalogDatabase {
         await (delete(
           kvCache,
         )..where((t) => t.key.equals('__ts_epgGuide'))).go();
-        // Tables added after v8 still need creating on this preserved path.
+        // FORK: tables added after v8 still need creating on this preserved
+        // path.
         if (to >= 10) {
           await m.createTable(catalogGenres);
         }

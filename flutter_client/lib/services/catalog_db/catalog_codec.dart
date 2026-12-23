@@ -52,7 +52,7 @@ Map<String, Object?> encodeVod(VodItem item) => <String, Object?>{
   if (item.categoryIds.isNotEmpty) 'category_ids': item.categoryIds,
   if (item.dynamicPositions.isNotEmpty)
     'dynamic_positions': item.dynamicPositions,
-  if (item.genre != null) 'genre': item.genre,
+  if (item.genre != null) 'genre': item.genre, // FORK: genre filter
   if (item.rating != null) 'rating': item.rating,
   if (item.year != null) 'year': item.year,
   if (item.addedAt != null) 'added': item.addedAt,
@@ -67,7 +67,7 @@ VodItem decodeVod(Map<String, Object?> json) => VodItem(
   categoryId: nullableString(json['category_id']),
   categoryIds: stringList(json['category_ids']),
   dynamicPositions: intKeyMap(json['dynamic_positions']),
-  genre: nullableString(json['genre']),
+  genre: nullableString(json['genre']), // FORK: genre filter
   rating: asDouble(json['rating']),
   year: nullableString(json['year']),
   addedAt: asIntOrNull(json['added']),

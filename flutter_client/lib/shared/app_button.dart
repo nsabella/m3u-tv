@@ -22,11 +22,18 @@ Size _minSize(double scale) => Size(64 * scale, 48 * scale);
 EdgeInsets _padding(double scale) =>
     EdgeInsets.symmetric(horizontal: 20 * scale, vertical: 12 * scale);
 
-/// [AppButton.shrinkLabel] buttons sit in equal-width slots, where the
-/// standard horizontal inset wastes the space the label needs; the pill still
-/// reads correctly with a tighter inset because it spans the whole slot.
+/// FORK: [AppButton.shrinkLabel] buttons sit in equal-width slots, where the
+/// standard inset wastes space the label needs and the standard height makes
+/// three of them dominate a phone's top bar; the pill still reads correctly
+/// shorter and tighter because it spans the whole slot.
+Size _compactMinSize(double scale) => Size(56 * scale, 34 * scale);
 EdgeInsets _compactPadding(double scale) =>
-    EdgeInsets.symmetric(horizontal: 12 * scale, vertical: 12 * scale);
+    EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 6 * scale);
+
+/// FORK: icon/label sizes for [AppButton.shrinkLabel] buttons, one step down
+/// from the standard 18pt icon and body label.
+const double _compactIconSize = 15;
+const double _compactFontSize = 13;
 
 /// Icon-only buttons get a fixed square instead of [_minSize]'s flexible
 /// minimum — `ElevatedButton` (primary) and `IconButton` (tonal/destructive)
@@ -230,11 +237,11 @@ class AppButton extends StatelessWidget {
   final String label;
   final IconData? icon;
 
-  /// Lets the label ellipsize when the button is narrower than its natural
-  /// width (see the icon+label branch in [build]). Opt in only where the
-  /// enclosing layout bounds the width — e.g. an [Expanded] slot in a row;
-  /// in an unbounded context (horizontal scroll strip) a flex child is a
-  /// layout error.
+  /// FORK: lets the label ellipsize when the button is narrower than its
+  /// natural width, and renders the button compact (see the icon+label branch
+  /// in [build]). Opt in only where the enclosing layout bounds the width —
+  /// e.g. an [Expanded] slot in a row; in an unbounded context (horizontal
+  /// scroll strip) a flex child is a layout error.
   final bool shrinkLabel;
 
   /// Small count badge overlaid on the button's corner (e.g. active
@@ -283,8 +290,11 @@ class AppButton extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final scale = FontSizeScope.scaleOf(context);
     final baseStyle = FilledButton.styleFrom(
-      minimumSize: _minSize(scale),
+      minimumSize: shrinkLabel ? _compactMinSize(scale) : _minSize(scale),
       padding: shrinkLabel ? _compactPadding(scale) : _padding(scale),
+      // Without this Material re-expands every button's tap target to 48pt,
+      // which would keep the compact variant at the standard height.
+      tapTargetSize: shrinkLabel ? MaterialTapTargetSize.shrinkWrap : null,
     );
     final style = switch (variant) {
       AppButtonVariant.destructive => _ghostStyle(
@@ -338,37 +348,56 @@ class AppButton extends StatelessWidget {
               child: Text(label),
             );
     } else if (footer == null && inlineProgressValue == null) {
-      final labelText = Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-      // Icon + label built by hand rather than through the `.icon`
-      // convenience constructors, so [shrinkLabel] can wrap the label in a
-      // Flexible: those constructors own a non-flexible Row internally, which
-      // overflows when the button is squeezed into a narrow equal-width slot
-      // (the media screens' one-third action row on phones). Only opt in
-      // where the enclosing layout bounds the width — a flex child in an
-      // unbounded row (e.g. a horizontal scroll strip) is a layout error.
-      final child = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(icon, size: 18 * scale),
-          SizedBox(width: 8 * scale),
-          if (shrinkLabel) Flexible(child: labelText) else labelText,
-        ],
-      );
-      button = isPrimary
-          ? ElevatedButton(
-              style: style,
-              onPressed: effectiveOnPressed,
-              child: child,
-            )
-          : FilledButton.tonal(
-              style: style,
-              onPressed: effectiveOnPressed,
-              child: child,
-            );
+      if (!shrinkLabel) {
+        button = isPrimary
+            ? ElevatedButton.icon(
+                style: style,
+                onPressed: effectiveOnPressed,
+                icon: AppIcon(icon, size: 18 * scale),
+                label: Text(label),
+              )
+            : FilledButton.tonalIcon(
+                style: style,
+                onPressed: effectiveOnPressed,
+                icon: AppIcon(icon, size: 18 * scale),
+                label: Text(label),
+              );
+      } else {
+        // FORK: compact icon + label, built by hand rather than through the
+        // `.icon` constructors above so the label can shrink. Those own a
+        // non-flexible Row internally, which overflows when the button is
+        // squeezed into a narrow equal-width slot (the media screens'
+        // one-third action row on phones). Opt-in only: a flex child in an
+        // unbounded row (e.g. a horizontal scroll strip) is a layout error.
+        final child = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(icon, size: _compactIconSize * scale),
+            SizedBox(width: 6 * scale),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                // Size only: merges over the button's own label style
+                // (colour, weight).
+                style: TextStyle(fontSize: _compactFontSize * scale),
+              ),
+            ),
+          ],
+        );
+        button = isPrimary
+            ? ElevatedButton(
+                style: style,
+                onPressed: effectiveOnPressed,
+                child: child,
+              )
+            : FilledButton.tonal(
+                style: style,
+                onPressed: effectiveOnPressed,
+                child: child,
+              );
+      }
     } else if (inlineProgressValue != null) {
       // A fixed-width track keeps the bar readable at a glance regardless of
       // how long the trailing label text ends up being in a given locale.

@@ -192,6 +192,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     final category = _selectedCategory;
     final categoryId = (category == null || category.isEmpty) ? null : category;
     final search = _appliedQuery.trim().isEmpty ? null : _appliedQuery.trim();
+    // FORK: genre filter (empty selection = unfiltered).
     final genres = _selectedGenres.isEmpty ? null : _selectedGenres;
     return _window.configure(
       fetchPage: (offset, limit) => _repo.pageActiveItems<Series>(
@@ -299,7 +300,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     final ids = await _repo.activeIdsInOrder(
       kind: kCatalogKindSeries,
       categoryId: categoryId,
-      genres: _selectedGenres.isEmpty ? null : _selectedGenres,
+      genres: _selectedGenres.isEmpty ? null : _selectedGenres, // FORK
       sort: catalogSortFor(_sortOption),
       dynamicRankCategoryId: isDynamicCategoryId(categoryId)
           ? categoryId
@@ -486,8 +487,8 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
       leading: widget.useSidebarLayout
           ? _buildFilterButtons(context)
           : _buildSortButton(context),
-      // Phones: the genre filter joins the category Filter as its own action
-      // so the three buttons share the row as equal thirds.
+      // FORK: phones get the genre filter as its own action so the three
+      // buttons share the row as equal thirds.
       extraActions: widget.useSidebarLayout
           ? const <Widget>[]
           : [_buildGenreButton(context)],
@@ -723,6 +724,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
     );
   }
 
+  /// FORK: the Genres filter button (see [mediaGenresButtonLabel]).
   Widget _buildGenreButton(BuildContext context) {
     final l = AppLocalizations.of(context);
     return AppButton(

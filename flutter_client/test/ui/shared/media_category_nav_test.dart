@@ -244,6 +244,14 @@ void main() {
       final sort = widthOf('Sort');
       expect(widthOf('Filter'), closeTo(sort, 1));
       expect(widthOf('Genres (2)'), closeTo(sort, 1));
+
+      // Compact action buttons: shorter than the standard 48pt minimum.
+      for (final label in ['Sort', 'Filter', 'Genres (2)']) {
+        expect(
+          tester.getSize(find.widgetWithText(AppButton, label)).height,
+          lessThan(44),
+        );
+      }
     });
 
     testWidgets('hides Filter button when tabs is empty', (tester) async {
