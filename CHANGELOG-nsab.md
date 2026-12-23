@@ -3,6 +3,18 @@
 Fork releases are versioned `<upstream version>-nsab.<n>` and published on
 `nsabella/m3u-tv`. Installed builds update from that repo's release feed.
 
+## v1.4.0-nsab.6 (2026-12-23)
+
+### Added
+- **DVR Recordings tab back**: the DVR library category stays visible in
+  Movies and Series alongside the editor's dynamic groups. Recordings are no
+  longer classified into dynamic groups, so they stay in their own tab.
+
+### Fixed
+- **Popular/Trending tabs reappearing after a restart**: the catalog cache
+  now keeps each category's dynamic role, so the rank-only tabs stay hidden
+  and the Trending/Popular sorts keep their ranks after the app restarts.
+
 ## v1.4.0-nsab.5 (2026-12-23)
 
 ### Added
