@@ -358,6 +358,92 @@ void main() {
       },
     );
 
+    testWidgets(
+      "All Series uses the Popular group's rank as its popularity order",
+      (tester) async {
+        final repo = (await tester.runAsync(() async {
+          final db = CatalogDatabase.memory();
+          addTearDown(db.close);
+          final repo = _RecordingCatalogRepository(db);
+          await repo.replaceItems(
+            sourceKey: CatalogRepository.defaultSource,
+            kind: kCatalogKindSeries,
+            items: const [
+              Series(
+                id: 1,
+                name: 'Rank Two',
+                categoryId: '30',
+                dynamicPositions: {'900000005': 2},
+              ),
+              Series(
+                id: 2,
+                name: 'Rank Zero',
+                categoryId: '30',
+                dynamicPositions: {'900000005': 0},
+              ),
+              Series(id: 3, name: 'Unranked', categoryId: '30'),
+            ],
+          );
+          return repo;
+        }))!;
+        final categories = [
+          const Category(
+            id: '900000005',
+            name: 'Popular',
+            dynamicSource: 'popular',
+          ),
+          const Category(id: '30', name: 'Thriller'),
+        ];
+
+        await tester.pumpWidget(
+          _TestApp(catalogRepository: repo, categories: categories),
+        );
+        await tester.pumpAndSettle();
+
+        // The All tab (no category filter) still asks for the Popular rank,
+        // so the grid opens popularity-first instead of in provider order.
+        expect(repo.dynamicRankCategoryIds, isNotEmpty);
+        expect(
+          repo.dynamicRankCategoryIds.every((id) => id == '900000005'),
+          isTrue,
+        );
+        expect(find.text('Rank Zero'), findsOneWidget);
+        expect(find.text('Unranked'), findsOneWidget);
+      },
+    );
+
+    testWidgets('All Series keeps provider order without a Popular group', (
+      tester,
+    ) async {
+      final repo = (await tester.runAsync(() async {
+        final db = CatalogDatabase.memory();
+        addTearDown(db.close);
+        final repo = _RecordingCatalogRepository(db);
+        await repo.replaceItems(
+          sourceKey: CatalogRepository.defaultSource,
+          kind: kCatalogKindSeries,
+          items: const [Series(id: 1, name: 'Only Series', categoryId: '30')],
+        );
+        return repo;
+      }))!;
+      final categories = [
+        const Category(
+          id: '900000002',
+          name: 'Netflix',
+          dynamicSource: 'provider',
+        ),
+        const Category(id: '30', name: 'Thriller'),
+      ];
+
+      await tester.pumpWidget(
+        _TestApp(catalogRepository: repo, categories: categories),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repo.dynamicRankCategoryIds, isNotEmpty);
+      expect(repo.dynamicRankCategoryIds.every((id) => id == null), isTrue);
+    });
+
     testWidgets('shows not configured message when not connected', (
       tester,
     ) async {
@@ -861,6 +947,44 @@ void main() {
       expect(find.text('Drama Show'), findsNothing);
     });
   });
+}
+
+/// Records the rank category each page request asks the SQL ordering to use,
+/// so a test can assert which dynamic group's popularity order a tab applies.
+class _RecordingCatalogRepository extends CatalogRepository {
+  // The base constructor's parameter is private (`_db`), so no name matches.
+  // ignore: matching_super_parameters
+  _RecordingCatalogRepository(super.db);
+
+  final List<String?> dynamicRankCategoryIds = [];
+
+  @override
+  Future<List<T>> pageActiveItems<T>({
+    required String kind,
+    String? categoryId,
+    String? search,
+    Set<int>? ids,
+    Set<String>? genres,
+    CatalogSort sort = CatalogSort.providerOrder,
+    String? dynamicRankCategoryId,
+    Set<int> favoritesFirst = const {},
+    required int offset,
+    required int limit,
+  }) {
+    dynamicRankCategoryIds.add(dynamicRankCategoryId);
+    return super.pageActiveItems<T>(
+      kind: kind,
+      categoryId: categoryId,
+      search: search,
+      ids: ids,
+      genres: genres,
+      sort: sort,
+      dynamicRankCategoryId: dynamicRankCategoryId,
+      favoritesFirst: favoritesFirst,
+      offset: offset,
+      limit: limit,
+    );
+  }
 }
 
 class _TestApp extends StatelessWidget {

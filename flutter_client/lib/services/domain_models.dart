@@ -38,16 +38,28 @@ class UserCredentials {
 }
 
 class Category {
-  const Category({required this.id, required this.name, this.parentId = 0});
+  const Category({
+    required this.id,
+    required this.name,
+    this.parentId = 0,
+    this.dynamicSource,
+  });
 
   final String id;
   final String name;
   final int parentId;
 
+  /// FORK: m3u-editor's dynamic-group rule source ('popular', 'provider',
+  /// 'tmdb_keyword', …) on dynamic categories, null for regular provider
+  /// categories. Lets the All tabs pick the Popular group's rank by role
+  /// instead of by its user-chosen name.
+  final String? dynamicSource;
+
   factory Category.fromXtream(Map<String, Object?> json) => Category(
     id: '${json['category_id'] ?? ''}',
     name: '${json['category_name'] ?? ''}',
     parentId: _asInt(json['parent_id']),
+    dynamicSource: json['dynamic_source']?.toString(),
   );
 
   @override
@@ -56,10 +68,11 @@ class Category {
       other is Category &&
           id == other.id &&
           name == other.name &&
-          parentId == other.parentId;
+          parentId == other.parentId &&
+          dynamicSource == other.dynamicSource;
 
   @override
-  int get hashCode => Object.hash(id, name, parentId);
+  int get hashCode => Object.hash(id, name, parentId, dynamicSource);
 
   @override
   String toString() => 'Category(id: $id, name: $name)';

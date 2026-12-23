@@ -30,3 +30,19 @@ List<Category> visibleMediaCategories(List<Category> categories) {
   ];
   return dynamicOnes.isEmpty ? categories : dynamicOnes;
 }
+
+/// FORK: the category id of the playlist's Popular dynamic group (the
+/// `popular` TMDB source), when it has one. The All tabs use its rank map as
+/// their popularity order: every `dynamic_positions` entry is the item's
+/// position in that group's TMDB list, and the repository orders unranked
+/// rows last. Null when the playlist has no Popular group (or it is empty),
+/// which leaves the All tab on provider order.
+String? popularDynamicCategoryId(List<Category> categories) {
+  for (final category in categories) {
+    if (category.dynamicSource == 'popular' &&
+        isDynamicCategoryId(category.id)) {
+      return category.id;
+    }
+  }
+  return null;
+}

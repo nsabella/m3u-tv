@@ -461,6 +461,30 @@ void main() {
         ]);
       },
     );
+
+    // The All tabs pass a rank category without a category filter: the
+    // Popular group's rank orders its members, and everything that list
+    // doesn't rank follows in insertion (provider) order.
+    test(
+      'unfiltered pages rank members first and leave the rest in '
+      'provider order',
+      () async {
+        final rows = await repo.pageItems<VodItem>(
+          sourceKey: 's1',
+          kind: kCatalogKindVod,
+          dynamicRankCategoryId: dynamicId,
+          offset: 0,
+          limit: 50,
+        );
+
+        expect(rows.map((v) => v.name).toList(), [
+          'Rank Zero',
+          'Rank One',
+          'Rank Two',
+          'Outside',
+        ]);
+      },
+    );
   });
 
   group('genre filter (FORK)', () {

@@ -40,4 +40,46 @@ void main() {
     expect(isDynamicCategoryId('abc'), isFalse);
     expect(isDynamicCategoryId(null), isFalse);
   });
+
+  group('popularDynamicCategoryId (FORK)', () {
+    test('finds the popular group by its source, not its name', () {
+      final categories = [
+        _category('900000001', 'Christmas'),
+        const Category(
+          id: '900000003',
+          name: 'Popular',
+          dynamicSource: 'popular',
+        ),
+        const Category(
+          id: '900000004',
+          name: 'Netflix',
+          dynamicSource: 'provider',
+        ),
+      ];
+
+      expect(popularDynamicCategoryId(categories), '900000003');
+    });
+
+    test('ignores a popular source outside the dynamic id range', () {
+      const categories = [
+        Category(id: '20', name: 'Popular', dynamicSource: 'popular'),
+      ];
+
+      expect(popularDynamicCategoryId(categories), isNull);
+    });
+
+    test('null when the playlist has no popular group', () {
+      final categories = [
+        _category('10', '|EN| ACTION'),
+        const Category(
+          id: '900000001',
+          name: 'Christmas',
+          dynamicSource: 'tmdb_keyword',
+        ),
+      ];
+
+      expect(popularDynamicCategoryId(categories), isNull);
+      expect(popularDynamicCategoryId(const []), isNull);
+    });
+  });
 }

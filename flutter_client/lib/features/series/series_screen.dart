@@ -202,9 +202,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
         genres: genres,
         sort: catalogSortFor(_sortOption),
         // FORK: dynamic categories default to their TMDB popularity rank.
-        dynamicRankCategoryId: isDynamicCategoryId(categoryId)
-            ? categoryId
-            : null,
+        dynamicRankCategoryId: _dynamicRankCategoryId(categoryId),
         favoritesFirst: _favoritesFirst ? _favoriteIds : const {},
         offset: offset,
         limit: limit,
@@ -216,6 +214,21 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
         genres: genres,
       ),
     );
+  }
+
+  /// FORK: the dynamic category whose rank map orders the grid. A dynamic
+  /// tab uses its own rank; the All tab uses the Popular group's, so the
+  /// catalogue opens in TMDB popularity order with the titles that list
+  /// doesn't rank (nulls last) following in provider order. Any other tab
+  /// (a provider group, Favorites) keeps provider order.
+  String? _dynamicRankCategoryId(String? categoryId) {
+    if (isDynamicCategoryId(categoryId)) {
+      return categoryId;
+    }
+    if (categoryId != null) {
+      return null;
+    }
+    return popularDynamicCategoryId(ref.read(seriesCategoriesProvider));
   }
 
   void _onQueryChanged(String value) {
@@ -302,9 +315,7 @@ class _SeriesScreenState extends ConsumerState<SeriesScreen>
       categoryId: categoryId,
       genres: _selectedGenres.isEmpty ? null : _selectedGenres, // FORK
       sort: catalogSortFor(_sortOption),
-      dynamicRankCategoryId: isDynamicCategoryId(categoryId)
-          ? categoryId
-          : null,
+      dynamicRankCategoryId: _dynamicRankCategoryId(categoryId),
       favoritesFirst: _favoritesFirst ? _favoriteIds : const <int>{},
     );
     if (!mounted || generation != _revealGeneration) return;

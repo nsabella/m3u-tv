@@ -370,6 +370,111 @@ void main() {
       },
     );
 
+    testWidgets(
+      "All Movies uses the Popular group's rank as its popularity order",
+      (tester) async {
+        final repo = (await tester.runAsync(() async {
+          final db = CatalogDatabase.memory();
+          addTearDown(db.close);
+          final repo = _RecordingCatalogRepository(db);
+          await repo.replaceItems(
+            sourceKey: CatalogRepository.defaultSource,
+            kind: kCatalogKindVod,
+            items: [
+              // Insertion order is deliberately the reverse of rank order.
+              const VodItem(
+                id: 1,
+                name: 'Rank Two',
+                streamUrl: 'http://example.com/1.mp4',
+                containerExtension: 'mp4',
+                categoryId: '20',
+                dynamicPositions: {'900000003': 2},
+              ),
+              const VodItem(
+                id: 2,
+                name: 'Rank Zero',
+                streamUrl: 'http://example.com/2.mp4',
+                containerExtension: 'mp4',
+                categoryId: '20',
+                dynamicPositions: {'900000003': 0},
+              ),
+              const VodItem(
+                id: 3,
+                name: 'Unranked',
+                streamUrl: 'http://example.com/3.mp4',
+                containerExtension: 'mp4',
+                categoryId: '20',
+              ),
+            ],
+          );
+          return repo;
+        }))!;
+        final categories = [
+          const Category(
+            id: '900000003',
+            name: 'Popular',
+            dynamicSource: 'popular',
+          ),
+          const Category(id: '20', name: 'Action'),
+        ];
+
+        await tester.pumpWidget(
+          _TestApp(catalogRepository: repo, categories: categories),
+        );
+        await _settle(tester);
+
+        // The All tab (no category filter) still asks for the Popular rank,
+        // so the grid opens popularity-first instead of in provider order.
+        expect(repo.dynamicRankCategoryIds, isNotEmpty);
+        expect(
+          repo.dynamicRankCategoryIds.every((id) => id == '900000003'),
+          isTrue,
+        );
+        expect(find.text('Rank Zero'), findsOneWidget);
+        expect(find.text('Unranked'), findsOneWidget);
+      },
+    );
+
+    testWidgets('All Movies keeps provider order without a Popular group', (
+      tester,
+    ) async {
+      final repo = (await tester.runAsync(() async {
+        final db = CatalogDatabase.memory();
+        addTearDown(db.close);
+        final repo = _RecordingCatalogRepository(db);
+        await repo.replaceItems(
+          sourceKey: CatalogRepository.defaultSource,
+          kind: kCatalogKindVod,
+          items: const [
+            VodItem(
+              id: 1,
+              name: 'Only Movie',
+              streamUrl: 'http://example.com/1.mp4',
+              containerExtension: 'mp4',
+              categoryId: '20',
+            ),
+          ],
+        );
+        return repo;
+      }))!;
+      final categories = [
+        const Category(
+          id: '900000001',
+          name: 'Christmas',
+          dynamicSource: 'tmdb_keyword',
+        ),
+        const Category(id: '20', name: 'Action'),
+      ];
+
+      await tester.pumpWidget(
+        _TestApp(catalogRepository: repo, categories: categories),
+      );
+      await _settle(tester);
+
+      expect(repo.dynamicRankCategoryIds, isNotEmpty);
+      expect(repo.dynamicRankCategoryIds.every((id) => id == null), isTrue);
+    });
+
     testWidgets('shows not configured message when not connected', (
       tester,
     ) async {
@@ -1753,6 +1858,44 @@ class _TestApp extends StatelessWidget {
           favoritesService: favoritesService,
         ),
       ),
+    );
+  }
+}
+
+/// Records the rank category each page request asks the SQL ordering to use,
+/// so a test can assert which dynamic group's popularity order a tab applies.
+class _RecordingCatalogRepository extends CatalogRepository {
+  // The base constructor's parameter is private (`_db`), so no name matches.
+  // ignore: matching_super_parameters
+  _RecordingCatalogRepository(super.db);
+
+  final List<String?> dynamicRankCategoryIds = [];
+
+  @override
+  Future<List<T>> pageActiveItems<T>({
+    required String kind,
+    String? categoryId,
+    String? search,
+    Set<int>? ids,
+    Set<String>? genres,
+    CatalogSort sort = CatalogSort.providerOrder,
+    String? dynamicRankCategoryId,
+    Set<int> favoritesFirst = const {},
+    required int offset,
+    required int limit,
+  }) {
+    dynamicRankCategoryIds.add(dynamicRankCategoryId);
+    return super.pageActiveItems<T>(
+      kind: kind,
+      categoryId: categoryId,
+      search: search,
+      ids: ids,
+      genres: genres,
+      sort: sort,
+      dynamicRankCategoryId: dynamicRankCategoryId,
+      favoritesFirst: favoritesFirst,
+      offset: offset,
+      limit: limit,
     );
   }
 }
