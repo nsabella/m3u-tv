@@ -3,6 +3,36 @@
 Fork releases are versioned `<upstream version>-nsab.<n>` and published on
 `nsabella/m3u-tv`. Installed builds update from that repo's release feed.
 
+## v1.4.0-nsab.5 (2026-12-23)
+
+### Added
+- **Genres filter**: a Genres button beside Sort on the Movies and Series
+  screens filters the list by one or more TMDB genres (multi-select, Clear
+  All). Localized and synonym spellings are folded together, and the
+  selection can be remembered with Filter Persistence.
+- **Trending sorts**: the sort menu gained **Trending Today** and **Trending
+  This Week** beside **Popular (Default)**. Each ranks the whole list by
+  TMDB's trending lists first, then by popularity, then by the provider
+  order; Favorites follow the same ranking.
+
+### Changed
+- **Dynamic categories open in TMDB order**: a Christmas, Netflix, or other
+  editor dynamic category now sorts by that list's own rank instead of the
+  provider's order.
+- **All Movies / All Series open popularity-first**: the All tabs rank by the
+  editor's Popular list, with everything it doesn't rank following in
+  provider order.
+- **Curated categories as tabs**: when the editor supplies dynamic groups,
+  the app shows those plus the Genres filter instead of the provider's own
+  groups. Popular and the trending lists are sort options, so their tabs are
+  hidden.
+- **Compact action buttons on phones**: Sort, Filter and Genres share the
+  row evenly; TV and desktop keep the standard sidebar buttons.
+
+### Fixed
+- **TV button size**: the phone button sizing no longer leaks into the TV
+  sidebar, where the buttons had become oversized.
+
 ## v1.4.0-nsab.4 (2026-12-17)
 
 ### Added
