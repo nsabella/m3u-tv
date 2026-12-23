@@ -713,6 +713,11 @@ class CatalogRepository implements EpgProgrammeStore {
               name: category.name,
               parentId: Value(category.parentId),
               sortIndex: i,
+              // FORK: keep the dynamic-group role metadata; the rank-only tab
+              // hiding and the sort menu's rank lookups read it back.
+              dynamicSource: Value(category.dynamicSource),
+              dynamicTimeWindow: Value(category.dynamicTimeWindow),
+              isDvr: Value(category.dvr),
             ),
             mode: InsertMode.insertOrReplace,
           );
@@ -735,6 +740,10 @@ class CatalogRepository implements EpgProgrammeStore {
             'category_id': r.categoryId,
             'category_name': r.name,
             'parent_id': r.parentId,
+            // FORK: restored dynamic-group role metadata (see replaceCategories).
+            'dynamic_source': r.dynamicSource,
+            'dynamic_time_window': r.dynamicTimeWindow,
+            'dvr': r.isDvr,
           }),
         )
         .toList(growable: false);

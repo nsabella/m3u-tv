@@ -806,19 +806,41 @@ void main() {
     );
   });
 
-  test('categories round-trip in provider order', () async {
+  test('categories round-trip in provider order, keeping dynamic roles', () async {
     await repo.replaceCategories(
       sourceKey: 's1',
       kind: kCatalogKindVod,
       categories: const [
         Category(id: '2', name: 'Action'),
         Category(id: '1', name: 'Kids', parentId: 9),
+        Category(id: '900000003', name: 'Popular', dynamicSource: 'popular'),
+        Category(
+          id: '900000031',
+          name: 'Trending Today',
+          dynamicSource: 'trending',
+          dynamicTimeWindow: 'day',
+        ),
+        Category(id: '271', name: 'DVR Recordings', dvr: true),
       ],
     );
 
     final categories = await repo.allCategories('s1', kCatalogKindVod);
-    expect(categories.map((c) => c.name), ['Action', 'Kids']);
+    expect(categories.map((c) => c.name), [
+      'Action',
+      'Kids',
+      'Popular',
+      'Trending Today',
+      'DVR Recordings',
+    ]);
     expect(categories[1].parentId, 9);
+    // FORK: the rank-only tab hiding and the sort menu's rank lookups depend
+    // on these surviving a catalog restore.
+    expect(categories[2].dynamicSource, 'popular');
+    expect(categories[2].dynamicTimeWindow, isNull);
+    expect(categories[3].dynamicSource, 'trending');
+    expect(categories[3].dynamicTimeWindow, 'day');
+    expect(categories[4].dvr, isTrue);
+    expect(categories[0].dvr, isFalse);
   });
 
   test(

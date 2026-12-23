@@ -7,11 +7,13 @@ Category _category(
   String name, {
   String? source,
   String? window,
+  bool dvr = false,
 }) => Category(
   id: id,
   name: name,
   dynamicSource: source,
   dynamicTimeWindow: window,
+  dvr: dvr,
 );
 
 void main() {
@@ -34,11 +36,13 @@ void main() {
           window: 'week',
         ),
         _category('900000004', 'Netflix', source: 'provider'),
+        _category('271', 'DVR Recordings', dvr: true),
       ];
 
       expect(visibleMediaCategories(categories).map((c) => c.name), [
         'Christmas',
         'Netflix',
+        'DVR Recordings',
       ]);
     });
 
@@ -50,6 +54,18 @@ void main() {
       ];
 
       expect(visibleMediaCategories(categories), isEmpty);
+    });
+
+    test('keeps the DVR category when every dynamic group is rank-only', () {
+      final categories = [
+        _category('10', '|EN| ACTION'),
+        _category('900000003', 'Popular', source: 'popular'),
+        _category('271', 'DVR Recordings', dvr: true),
+      ];
+
+      expect(visibleMediaCategories(categories).map((c) => c.name), [
+        'DVR Recordings',
+      ]);
     });
 
     test('returns the list unchanged when there is no dynamic group', () {

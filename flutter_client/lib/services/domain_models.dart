@@ -44,6 +44,7 @@ class Category {
     this.parentId = 0,
     this.dynamicSource,
     this.dynamicTimeWindow,
+    this.dvr = false,
   });
 
   final String id;
@@ -62,12 +63,18 @@ class Category {
   /// every other category.
   final String? dynamicTimeWindow;
 
+  /// FORK: the editor's DVR library category ("DVR Recordings"). It stays
+  /// visible even when provider groups are hidden in favour of dynamic
+  /// groups, so recordings keep their own tab.
+  final bool dvr;
+
   factory Category.fromXtream(Map<String, Object?> json) => Category(
     id: '${json['category_id'] ?? ''}',
     name: '${json['category_name'] ?? ''}',
     parentId: _asInt(json['parent_id']),
     dynamicSource: json['dynamic_source']?.toString(),
     dynamicTimeWindow: json['dynamic_time_window']?.toString(),
+    dvr: json['dvr'] == true,
   );
 
   @override
@@ -78,11 +85,12 @@ class Category {
           name == other.name &&
           parentId == other.parentId &&
           dynamicSource == other.dynamicSource &&
-          dynamicTimeWindow == other.dynamicTimeWindow;
+          dynamicTimeWindow == other.dynamicTimeWindow &&
+          dvr == other.dvr;
 
   @override
   int get hashCode =>
-      Object.hash(id, name, parentId, dynamicSource, dynamicTimeWindow);
+      Object.hash(id, name, parentId, dynamicSource, dynamicTimeWindow, dvr);
 
   @override
   String toString() => 'Category(id: $id, name: $name)';

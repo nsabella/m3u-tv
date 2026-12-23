@@ -464,10 +464,10 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
   /// the row belongs to no dynamic category.
   final String? dynamicPositionsJson;
 
-  /// JSON array of this row's trimmed genre names, from the domain object's
-  /// comma-separated `genre` string (VOD via m3u-editor's fork `genre` field,
-  /// series natively). Null when the provider reported no genre. Backs the
-  /// Genres filter's token-exact `LIKE` predicates.
+  /// FORK: JSON array of this row's trimmed, lower-cased genre names, from
+  /// the domain object's comma-separated `genre` string (VOD via m3u-editor's
+  /// fork `genre` field, series natively). Null when the provider reported no
+  /// genre. Backs the Genres filter's token-exact `LIKE` predicates.
   final String? genresJson;
   final double? rating;
 
@@ -1106,6 +1106,42 @@ class $CatalogCategoriesTable extends CatalogCategories
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _dynamicSourceMeta = const VerificationMeta(
+    'dynamicSource',
+  );
+  @override
+  late final GeneratedColumn<String> dynamicSource = GeneratedColumn<String>(
+    'dynamic_source',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _dynamicTimeWindowMeta = const VerificationMeta(
+    'dynamicTimeWindow',
+  );
+  @override
+  late final GeneratedColumn<String> dynamicTimeWindow =
+      GeneratedColumn<String>(
+        'dynamic_time_window',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _isDvrMeta = const VerificationMeta('isDvr');
+  @override
+  late final GeneratedColumn<bool> isDvr = GeneratedColumn<bool>(
+    'is_dvr',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_dvr" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     sourceKey,
@@ -1114,6 +1150,9 @@ class $CatalogCategoriesTable extends CatalogCategories
     name,
     parentId,
     sortIndex,
+    dynamicSource,
+    dynamicTimeWindow,
+    isDvr,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1173,6 +1212,30 @@ class $CatalogCategoriesTable extends CatalogCategories
     } else if (isInserting) {
       context.missing(_sortIndexMeta);
     }
+    if (data.containsKey('dynamic_source')) {
+      context.handle(
+        _dynamicSourceMeta,
+        dynamicSource.isAcceptableOrUnknown(
+          data['dynamic_source']!,
+          _dynamicSourceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dynamic_time_window')) {
+      context.handle(
+        _dynamicTimeWindowMeta,
+        dynamicTimeWindow.isAcceptableOrUnknown(
+          data['dynamic_time_window']!,
+          _dynamicTimeWindowMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_dvr')) {
+      context.handle(
+        _isDvrMeta,
+        isDvr.isAcceptableOrUnknown(data['is_dvr']!, _isDvrMeta),
+      );
+    }
     return context;
   }
 
@@ -1206,6 +1269,18 @@ class $CatalogCategoriesTable extends CatalogCategories
         DriftSqlType.int,
         data['${effectivePrefix}sort_index'],
       )!,
+      dynamicSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dynamic_source'],
+      ),
+      dynamicTimeWindow: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dynamic_time_window'],
+      ),
+      isDvr: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_dvr'],
+      )!,
     );
   }
 
@@ -1226,6 +1301,18 @@ class CatalogCategoryRow extends DataClass
   /// (mirrors `Category.parentId`).
   final int parentId;
   final int sortIndex;
+
+  /// FORK: m3u-editor dynamic-group role metadata (`popular`, `trending`,
+  /// `provider`, …) and the trending window. Persisted so a catalog restored
+  /// from storage keeps the fields the rank-only tab hiding and the sort
+  /// menu's rank lookups depend on — rebuilding a `Category` from the
+  /// promoted columns alone would silently drop them.
+  final String? dynamicSource;
+  final String? dynamicTimeWindow;
+
+  /// FORK: the editor's DVR library category flag; kept visible alongside the
+  /// dynamic groups (see `visibleMediaCategories`).
+  final bool isDvr;
   const CatalogCategoryRow({
     required this.sourceKey,
     required this.kind,
@@ -1233,6 +1320,9 @@ class CatalogCategoryRow extends DataClass
     required this.name,
     required this.parentId,
     required this.sortIndex,
+    this.dynamicSource,
+    this.dynamicTimeWindow,
+    required this.isDvr,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1243,6 +1333,13 @@ class CatalogCategoryRow extends DataClass
     map['name'] = Variable<String>(name);
     map['parent_id'] = Variable<int>(parentId);
     map['sort_index'] = Variable<int>(sortIndex);
+    if (!nullToAbsent || dynamicSource != null) {
+      map['dynamic_source'] = Variable<String>(dynamicSource);
+    }
+    if (!nullToAbsent || dynamicTimeWindow != null) {
+      map['dynamic_time_window'] = Variable<String>(dynamicTimeWindow);
+    }
+    map['is_dvr'] = Variable<bool>(isDvr);
     return map;
   }
 
@@ -1254,6 +1351,13 @@ class CatalogCategoryRow extends DataClass
       name: Value(name),
       parentId: Value(parentId),
       sortIndex: Value(sortIndex),
+      dynamicSource: dynamicSource == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dynamicSource),
+      dynamicTimeWindow: dynamicTimeWindow == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dynamicTimeWindow),
+      isDvr: Value(isDvr),
     );
   }
 
@@ -1269,6 +1373,11 @@ class CatalogCategoryRow extends DataClass
       name: serializer.fromJson<String>(json['name']),
       parentId: serializer.fromJson<int>(json['parentId']),
       sortIndex: serializer.fromJson<int>(json['sortIndex']),
+      dynamicSource: serializer.fromJson<String?>(json['dynamicSource']),
+      dynamicTimeWindow: serializer.fromJson<String?>(
+        json['dynamicTimeWindow'],
+      ),
+      isDvr: serializer.fromJson<bool>(json['isDvr']),
     );
   }
   @override
@@ -1281,6 +1390,9 @@ class CatalogCategoryRow extends DataClass
       'name': serializer.toJson<String>(name),
       'parentId': serializer.toJson<int>(parentId),
       'sortIndex': serializer.toJson<int>(sortIndex),
+      'dynamicSource': serializer.toJson<String?>(dynamicSource),
+      'dynamicTimeWindow': serializer.toJson<String?>(dynamicTimeWindow),
+      'isDvr': serializer.toJson<bool>(isDvr),
     };
   }
 
@@ -1291,6 +1403,9 @@ class CatalogCategoryRow extends DataClass
     String? name,
     int? parentId,
     int? sortIndex,
+    Value<String?> dynamicSource = const Value.absent(),
+    Value<String?> dynamicTimeWindow = const Value.absent(),
+    bool? isDvr,
   }) => CatalogCategoryRow(
     sourceKey: sourceKey ?? this.sourceKey,
     kind: kind ?? this.kind,
@@ -1298,6 +1413,13 @@ class CatalogCategoryRow extends DataClass
     name: name ?? this.name,
     parentId: parentId ?? this.parentId,
     sortIndex: sortIndex ?? this.sortIndex,
+    dynamicSource: dynamicSource.present
+        ? dynamicSource.value
+        : this.dynamicSource,
+    dynamicTimeWindow: dynamicTimeWindow.present
+        ? dynamicTimeWindow.value
+        : this.dynamicTimeWindow,
+    isDvr: isDvr ?? this.isDvr,
   );
   CatalogCategoryRow copyWithCompanion(CatalogCategoriesCompanion data) {
     return CatalogCategoryRow(
@@ -1309,6 +1431,13 @@ class CatalogCategoryRow extends DataClass
       name: data.name.present ? data.name.value : this.name,
       parentId: data.parentId.present ? data.parentId.value : this.parentId,
       sortIndex: data.sortIndex.present ? data.sortIndex.value : this.sortIndex,
+      dynamicSource: data.dynamicSource.present
+          ? data.dynamicSource.value
+          : this.dynamicSource,
+      dynamicTimeWindow: data.dynamicTimeWindow.present
+          ? data.dynamicTimeWindow.value
+          : this.dynamicTimeWindow,
+      isDvr: data.isDvr.present ? data.isDvr.value : this.isDvr,
     );
   }
 
@@ -1320,14 +1449,26 @@ class CatalogCategoryRow extends DataClass
           ..write('categoryId: $categoryId, ')
           ..write('name: $name, ')
           ..write('parentId: $parentId, ')
-          ..write('sortIndex: $sortIndex')
+          ..write('sortIndex: $sortIndex, ')
+          ..write('dynamicSource: $dynamicSource, ')
+          ..write('dynamicTimeWindow: $dynamicTimeWindow, ')
+          ..write('isDvr: $isDvr')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(sourceKey, kind, categoryId, name, parentId, sortIndex);
+  int get hashCode => Object.hash(
+    sourceKey,
+    kind,
+    categoryId,
+    name,
+    parentId,
+    sortIndex,
+    dynamicSource,
+    dynamicTimeWindow,
+    isDvr,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1337,7 +1478,10 @@ class CatalogCategoryRow extends DataClass
           other.categoryId == this.categoryId &&
           other.name == this.name &&
           other.parentId == this.parentId &&
-          other.sortIndex == this.sortIndex);
+          other.sortIndex == this.sortIndex &&
+          other.dynamicSource == this.dynamicSource &&
+          other.dynamicTimeWindow == this.dynamicTimeWindow &&
+          other.isDvr == this.isDvr);
 }
 
 class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
@@ -1347,6 +1491,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
   final Value<String> name;
   final Value<int> parentId;
   final Value<int> sortIndex;
+  final Value<String?> dynamicSource;
+  final Value<String?> dynamicTimeWindow;
+  final Value<bool> isDvr;
   final Value<int> rowid;
   const CatalogCategoriesCompanion({
     this.sourceKey = const Value.absent(),
@@ -1355,6 +1502,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
     this.name = const Value.absent(),
     this.parentId = const Value.absent(),
     this.sortIndex = const Value.absent(),
+    this.dynamicSource = const Value.absent(),
+    this.dynamicTimeWindow = const Value.absent(),
+    this.isDvr = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CatalogCategoriesCompanion.insert({
@@ -1364,6 +1514,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
     required String name,
     this.parentId = const Value.absent(),
     required int sortIndex,
+    this.dynamicSource = const Value.absent(),
+    this.dynamicTimeWindow = const Value.absent(),
+    this.isDvr = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : sourceKey = Value(sourceKey),
        kind = Value(kind),
@@ -1377,6 +1530,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
     Expression<String>? name,
     Expression<int>? parentId,
     Expression<int>? sortIndex,
+    Expression<String>? dynamicSource,
+    Expression<String>? dynamicTimeWindow,
+    Expression<bool>? isDvr,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1386,6 +1542,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
       if (name != null) 'name': name,
       if (parentId != null) 'parent_id': parentId,
       if (sortIndex != null) 'sort_index': sortIndex,
+      if (dynamicSource != null) 'dynamic_source': dynamicSource,
+      if (dynamicTimeWindow != null) 'dynamic_time_window': dynamicTimeWindow,
+      if (isDvr != null) 'is_dvr': isDvr,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1397,6 +1556,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
     Value<String>? name,
     Value<int>? parentId,
     Value<int>? sortIndex,
+    Value<String?>? dynamicSource,
+    Value<String?>? dynamicTimeWindow,
+    Value<bool>? isDvr,
     Value<int>? rowid,
   }) {
     return CatalogCategoriesCompanion(
@@ -1406,6 +1568,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
       name: name ?? this.name,
       parentId: parentId ?? this.parentId,
       sortIndex: sortIndex ?? this.sortIndex,
+      dynamicSource: dynamicSource ?? this.dynamicSource,
+      dynamicTimeWindow: dynamicTimeWindow ?? this.dynamicTimeWindow,
+      isDvr: isDvr ?? this.isDvr,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1431,6 +1596,15 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
     if (sortIndex.present) {
       map['sort_index'] = Variable<int>(sortIndex.value);
     }
+    if (dynamicSource.present) {
+      map['dynamic_source'] = Variable<String>(dynamicSource.value);
+    }
+    if (dynamicTimeWindow.present) {
+      map['dynamic_time_window'] = Variable<String>(dynamicTimeWindow.value);
+    }
+    if (isDvr.present) {
+      map['is_dvr'] = Variable<bool>(isDvr.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1446,6 +1620,9 @@ class CatalogCategoriesCompanion extends UpdateCompanion<CatalogCategoryRow> {
           ..write('name: $name, ')
           ..write('parentId: $parentId, ')
           ..write('sortIndex: $sortIndex, ')
+          ..write('dynamicSource: $dynamicSource, ')
+          ..write('dynamicTimeWindow: $dynamicTimeWindow, ')
+          ..write('isDvr: $isDvr, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3535,6 +3712,9 @@ typedef $$CatalogCategoriesTableCreateCompanionBuilder =
       required String name,
       Value<int> parentId,
       required int sortIndex,
+      Value<String?> dynamicSource,
+      Value<String?> dynamicTimeWindow,
+      Value<bool> isDvr,
       Value<int> rowid,
     });
 typedef $$CatalogCategoriesTableUpdateCompanionBuilder =
@@ -3545,6 +3725,9 @@ typedef $$CatalogCategoriesTableUpdateCompanionBuilder =
       Value<String> name,
       Value<int> parentId,
       Value<int> sortIndex,
+      Value<String?> dynamicSource,
+      Value<String?> dynamicTimeWindow,
+      Value<bool> isDvr,
       Value<int> rowid,
     });
 
@@ -3584,6 +3767,21 @@ class $$CatalogCategoriesTableFilterComposer
 
   ColumnFilters<int> get sortIndex => $composableBuilder(
     column: $table.sortIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dynamicSource => $composableBuilder(
+    column: $table.dynamicSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dynamicTimeWindow => $composableBuilder(
+    column: $table.dynamicTimeWindow,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDvr => $composableBuilder(
+    column: $table.isDvr,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3626,6 +3824,21 @@ class $$CatalogCategoriesTableOrderingComposer
     column: $table.sortIndex,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get dynamicSource => $composableBuilder(
+    column: $table.dynamicSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dynamicTimeWindow => $composableBuilder(
+    column: $table.dynamicTimeWindow,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDvr => $composableBuilder(
+    column: $table.isDvr,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CatalogCategoriesTableAnnotationComposer
@@ -3656,6 +3869,19 @@ class $$CatalogCategoriesTableAnnotationComposer
 
   GeneratedColumn<int> get sortIndex =>
       $composableBuilder(column: $table.sortIndex, builder: (column) => column);
+
+  GeneratedColumn<String> get dynamicSource => $composableBuilder(
+    column: $table.dynamicSource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dynamicTimeWindow => $composableBuilder(
+    column: $table.dynamicTimeWindow,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isDvr =>
+      $composableBuilder(column: $table.isDvr, builder: (column) => column);
 }
 
 class $$CatalogCategoriesTableTableManager
@@ -3704,6 +3930,9 @@ class $$CatalogCategoriesTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<int> parentId = const Value.absent(),
                 Value<int> sortIndex = const Value.absent(),
+                Value<String?> dynamicSource = const Value.absent(),
+                Value<String?> dynamicTimeWindow = const Value.absent(),
+                Value<bool> isDvr = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CatalogCategoriesCompanion(
                 sourceKey: sourceKey,
@@ -3712,6 +3941,9 @@ class $$CatalogCategoriesTableTableManager
                 name: name,
                 parentId: parentId,
                 sortIndex: sortIndex,
+                dynamicSource: dynamicSource,
+                dynamicTimeWindow: dynamicTimeWindow,
+                isDvr: isDvr,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3722,6 +3954,9 @@ class $$CatalogCategoriesTableTableManager
                 required String name,
                 Value<int> parentId = const Value.absent(),
                 required int sortIndex,
+                Value<String?> dynamicSource = const Value.absent(),
+                Value<String?> dynamicTimeWindow = const Value.absent(),
+                Value<bool> isDvr = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CatalogCategoriesCompanion.insert(
                 sourceKey: sourceKey,
@@ -3730,6 +3965,9 @@ class $$CatalogCategoriesTableTableManager
                 name: name,
                 parentId: parentId,
                 sortIndex: sortIndex,
+                dynamicSource: dynamicSource,
+                dynamicTimeWindow: dynamicTimeWindow,
+                isDvr: isDvr,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

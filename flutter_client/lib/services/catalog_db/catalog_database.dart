@@ -101,6 +101,18 @@ class CatalogCategories extends Table {
   IntColumn get parentId => integer().withDefault(const Constant(0))();
   IntColumn get sortIndex => integer()();
 
+  /// FORK: m3u-editor dynamic-group role metadata (`popular`, `trending`,
+  /// `provider`, …) and the trending window. Persisted so a catalog restored
+  /// from storage keeps the fields the rank-only tab hiding and the sort
+  /// menu's rank lookups depend on — rebuilding a `Category` from the
+  /// promoted columns alone would silently drop them.
+  TextColumn get dynamicSource => text().nullable()();
+  TextColumn get dynamicTimeWindow => text().nullable()();
+
+  /// FORK: the editor's DVR library category flag; kept visible alongside the
+  /// dynamic groups (see `visibleMediaCategories`).
+  BoolColumn get isDvr => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {sourceKey, kind, categoryId};
 }
@@ -199,9 +211,10 @@ class CatalogDatabase extends _$CatalogDatabase {
     '$databaseFileName-shm',
   ];
 
-  // FORK: 9 added dynamic_positions_json, 10 added genres_json + CatalogGenres.
+  // FORK: 9 added dynamic_positions_json, 10 added genres_json + CatalogGenres,
+  // 11 added the dynamic-category role columns to CatalogCategories.
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

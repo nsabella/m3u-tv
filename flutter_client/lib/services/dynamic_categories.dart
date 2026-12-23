@@ -28,8 +28,10 @@ const Set<String> kRankOnlyDynamicSources = {'popular', 'trending'};
 /// provider's own groups stay hidden: they still hold every title (that is
 /// what "All" lists), but browsing happens by dynamic group and by the Genres
 /// filter instead. Rank-only groups (Popular, Trending Today/This Week) are
-/// hidden too. Without any dynamic group every category is shown, so a
-/// server that doesn't have the feature looks exactly as it did.
+/// hidden too. The DVR library category is the exception — it is not part of
+/// the provider taxonomy the dynamic groups replace, so its tab stays.
+/// Without any dynamic group every category is shown, so a server that
+/// doesn't have the feature looks exactly as it did.
 List<Category> visibleMediaCategories(List<Category> categories) {
   final dynamicOnes = [
     for (final category in categories)
@@ -39,6 +41,10 @@ List<Category> visibleMediaCategories(List<Category> categories) {
   return [
     for (final category in dynamicOnes)
       if (!kRankOnlyDynamicSources.contains(category.dynamicSource)) category,
+    // FORK: keep the DVR Recordings tab so recordings stay reachable even
+    // though every other provider group is hidden.
+    for (final category in categories)
+      if (category.dvr && !isDynamicCategoryId(category.id)) category,
   ];
 }
 
