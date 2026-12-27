@@ -8,6 +8,7 @@ import 'package:m3u_tv/services/favorites_service.dart';
 import 'package:m3u_tv/services/xtream_service.dart';
 import 'package:m3u_tv/shared/app_button.dart';
 import 'package:m3u_tv/shared/dominant_backdrop_color.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/dvr_action_dialogs.dart';
 import 'package:m3u_tv/shared/favorite_button.dart';
 import 'package:m3u_tv/shared/formatters.dart';
@@ -207,6 +208,10 @@ class _VodDetailsBody extends StatelessWidget {
       contentRating: details.contentRating,
       chips: [
         if (details.isDvrRecording) MetaChipData.recording(l.detailDvrBadge),
+        // FORK: which provider copy of a duplicated title this page shows.
+        if (variantLabel(name: item.name, cleanTitle: item.cleanTitle)
+            case final source?)
+          MetaChipData.source(source),
         if (details.genre != null) MetaChipData.genre(details.genre!),
         ?MetaChipData.runtimeText(details.duration),
         if (details.rating != null) MetaChipData.rating(details.rating!),
@@ -351,7 +356,11 @@ class _ResolvedVodDetails {
   final VodItem item;
   final VodInfo? info;
 
-  String get name => nullIfBlank(info?.name) ?? item.name;
+  // FORK: the card's prefix-free title wins over the server's prefixed name.
+  String get name => displayTitle(
+    name: nullIfBlank(info?.name) ?? item.name,
+    cleanTitle: item.cleanTitle,
+  );
   String? get plot => nullIfBlank(info?.plot);
   String? get genre => nullIfBlank(info?.genre);
   String? get director => nullIfBlank(info?.director);

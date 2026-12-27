@@ -30,6 +30,7 @@ import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/app_page_route.dart';
 import 'package:m3u_tv/shared/app_palette_background.dart';
 import 'package:m3u_tv/shared/desktop_back_key.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/host_platform.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -350,7 +351,15 @@ class _AsyncSeriesDetails extends StatelessWidget {
             builder: (ctx, _) => SeriesDetailsScreen(
               seriesId: series.id,
               favoritesService: actions.appState.seriesFavoritesService,
-              seriesName: series.name,
+              // FORK: prefix-free title when the catalog supplied one.
+              seriesName: displayTitle(
+                name: series.name,
+                cleanTitle: series.cleanTitle,
+              ),
+              sourceLabel: variantLabel(
+                name: series.name,
+                cleanTitle: series.cleanTitle,
+              ),
               coverUrl: series.coverUrl,
               xtreamService: actions.xtreamService,
               viewerId: actions.appState.activeViewer?.ulid,
@@ -854,7 +863,15 @@ GoRouter createGoRouter({
                   builder: (ctx, _) => SeriesDetailsScreen(
                     seriesId: series.id,
                     favoritesService: actions.appState.seriesFavoritesService,
-                    seriesName: series.name,
+                    // FORK: prefix-free title when the catalog supplied one.
+                    seriesName: displayTitle(
+                      name: series.name,
+                      cleanTitle: series.cleanTitle,
+                    ),
+                    sourceLabel: variantLabel(
+                      name: series.name,
+                      cleanTitle: series.cleanTitle,
+                    ),
                     coverUrl: series.coverUrl,
                     xtreamService: actions.xtreamService,
                     viewerId: actions.appState.activeViewer?.ulid,

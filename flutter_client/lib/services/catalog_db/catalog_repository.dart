@@ -8,6 +8,7 @@ import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/epg_service.dart';
 import 'package:m3u_tv/services/epg_store.dart';
 import 'package:m3u_tv/services/json_isolate.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/media_genres.dart';
 import 'package:m3u_tv/shared/natural_sort.dart';
 
@@ -172,6 +173,62 @@ class CatalogRepository implements EpgProgrammeStore {
         .toList(growable: false);
   }
 
+  /// FORK: every stored copy of one duplicate group, best copy first (English
+  /// feed, then quality, then stream id). Backs the version picker.
+  Future<List<T>> activeDuplicateVariants<T>({
+    required String kind,
+    required String duplicateKey,
+  }) async {
+    final rows =
+        await (_db.select(_db.catalogItems)..where(
+              (t) =>
+                  t.sourceKey.equals(shownSource) &
+                  t.kind.equals(kind) &
+                  t.duplicateKey.equals(duplicateKey),
+            )
+            ..orderBy([
+              (t) => OrderingTerm(expression: t.duplicatePref),
+              (t) => OrderingTerm(expression: t.streamId),
+            ]))
+            .get();
+    return rows
+        .map((r) => _decodeRow(kind, r.json) as T)
+        .toList(growable: false);
+  }
+
+  /// FORK: the id of the copy that represents [duplicateKey]'s group under the
+  /// same filters [activeIdsInOrder] applies. Used to reveal a card when the
+  /// requested copy is not the visible face of its group.
+  Future<int?> activeDuplicateRepresentativeId({
+    required String kind,
+    required String duplicateKey,
+    String? categoryId,
+    String? search,
+    Set<String>? genres,
+  }) async {
+    final table = _db.catalogItems;
+    final rows =
+        await (_db.select(table)..where(
+              (t) =>
+                  t.sourceKey.equals(shownSource) &
+                  t.kind.equals(kind) &
+                  t.duplicateKey.equals(duplicateKey) &
+                  _filterTerms(
+                    t,
+                    categoryId: categoryId,
+                    search: search,
+                    genres: genres,
+                  ),
+            )
+            ..orderBy([
+              (t) => OrderingTerm(expression: t.duplicatePref),
+              (t) => OrderingTerm(expression: t.streamId),
+            ])
+            ..limit(1))
+            .get();
+    return rows.isEmpty ? null : rows.first.streamId;
+  }
+
   /// Per-category membership counts among the active-source rows of [kind],
   /// matching [_categoryPredicate]'s primary-or-overlap semantics (so a
   /// dynamic multi-category item counts toward every category it belongs to).
@@ -236,9 +293,36 @@ class CatalogRepository implements EpgProgrammeStore {
       // Nothing reads a row back by this column; the decoded `.id` comes from
       // the json payload.
       final usedIds = <int>{};
+      // FORK: duplicate-copy collapsing. Count each group first so a key is
+      // only stored when there is more than one copy to choose between, and
+      // rank every copy so the windowed reads can pick the best one present
+      // in whatever filter the query applies.
+      final duplicateCounts = <String, int>{};
+      if (kind != kCatalogKindLive) {
+        for (final item in items) {
+          final key = _duplicateKeyOf(kind, item);
+          if (key != null) duplicateCounts[key] = (duplicateCounts[key] ?? 0) + 1;
+        }
+      }
       await db.batch((batch) {
         for (var i = 0; i < items.length; i++) {
-          var row = _rowFor(sourceKey, kind, items[i], i);
+          final rawKey = kind == kCatalogKindLive
+              ? null
+              : _duplicateKeyOf(kind, items[i]);
+          final groupKey = rawKey != null && (duplicateCounts[rawKey] ?? 0) > 1
+              ? rawKey
+              : null;
+          var row = _rowFor(
+            sourceKey,
+            kind,
+            items[i],
+            i,
+            duplicateKey: groupKey,
+            duplicatePref: groupKey == null
+                ? null
+                : variantPreference(_rawNameOf(kind, items[i])),
+            duplicateCount: groupKey == null ? null : duplicateCounts[groupKey],
+          );
           if (row.streamId.value <= 0 || !usedIds.add(row.streamId.value)) {
             final surrogate = -(i + 1);
             usedIds.add(surrogate);
@@ -283,12 +367,37 @@ class CatalogRepository implements EpgProgrammeStore {
         _ => null,
       });
 
+  /// FORK: the editor's duplicate group key for a VOD/series item, if any.
+  static String? _duplicateKeyOf(String kind, Object item) => switch (kind) {
+    kCatalogKindVod => (item as VodItem).duplicateKey,
+    kCatalogKindSeries => (item as Series).duplicateKey,
+    _ => null,
+  };
+
+  /// FORK: the provider's raw name, which carries the quality/feed markers the
+  /// duplicate-preference ranking reads.
+  static String _rawNameOf(String kind, Object item) => switch (kind) {
+    kCatalogKindVod => (item as VodItem).name,
+    kCatalogKindSeries => (item as Series).name,
+    _ => '',
+  };
+
+  /// FORK: records the group size on the row's payload so cards can show a
+  /// "N versions" badge without a second query.
+  static Map<String, Object?> _withDuplicateCount(
+    Map<String, Object?> payload,
+    int? count,
+  ) => count == null ? payload : {...payload, 'duplicate_count': count};
+
   static CatalogItemsCompanion _rowFor(
     String sourceKey,
     String kind,
     Object item,
-    int sortIndex,
-  ) {
+    int sortIndex, {
+    String? duplicateKey,
+    int? duplicatePref,
+    int? duplicateCount,
+  }) {
     switch (kind) {
       case kCatalogKindLive:
         final channel = item as Channel;
@@ -313,13 +422,21 @@ class CatalogRepository implements EpgProgrammeStore {
         );
       case kCatalogKindVod:
         final vod = item as VodItem;
+        // FORK: promote the prefix-free display title, so A-Z sorting and
+        // search match what the card shows rather than the provider prefix.
+        final display = displayTitle(
+          name: vod.name,
+          cleanTitle: vod.cleanTitle,
+        );
         return CatalogItemsCompanion.insert(
           sourceKey: sourceKey,
           kind: kind,
           streamId: vod.id,
-          name: vod.name,
-          nameFold: vod.name.toLowerCase(),
-          nameSortKey: Value(NaturalSortKey.of(vod.name).encode()),
+          name: display,
+          nameFold: display.toLowerCase(),
+          nameSortKey: Value(NaturalSortKey.of(display).encode()),
+          duplicateKey: Value(duplicateKey), // FORK: duplicate-copy collapse
+          duplicatePref: Value(duplicatePref),
           categoryId: Value(vod.categoryId),
           categoryIdsJson: Value(
             vod.categoryIds.isEmpty ? null : jsonEncode(vod.categoryIds),
@@ -334,17 +451,24 @@ class CatalogRepository implements EpgProgrammeStore {
           year: Value(_parseYear(vod.year)),
           recency: Value(vod.addedAt),
           sortIndex: sortIndex,
-          json: jsonEncode(encodeVod(vod)),
+          json: jsonEncode(_withDuplicateCount(encodeVod(vod), duplicateCount)),
         );
       case kCatalogKindSeries:
         final series = item as Series;
+        // FORK: prefix-free display title - see the VOD branch.
+        final display = displayTitle(
+          name: series.name,
+          cleanTitle: series.cleanTitle,
+        );
         return CatalogItemsCompanion.insert(
           sourceKey: sourceKey,
           kind: kind,
           streamId: series.id,
-          name: series.name,
-          nameFold: series.name.toLowerCase(),
-          nameSortKey: Value(NaturalSortKey.of(series.name).encode()),
+          name: display,
+          nameFold: display.toLowerCase(),
+          nameSortKey: Value(NaturalSortKey.of(display).encode()),
+          duplicateKey: Value(duplicateKey), // FORK: duplicate-copy collapse
+          duplicatePref: Value(duplicatePref),
           categoryId: Value(series.categoryId),
           categoryIdsJson: Value(
             series.categoryIds.isEmpty ? null : jsonEncode(series.categoryIds),
@@ -359,7 +483,9 @@ class CatalogRepository implements EpgProgrammeStore {
           year: Value(_parseYear(series.year)),
           recency: Value(series.lastModifiedAt),
           sortIndex: sortIndex,
-          json: jsonEncode(encodeSeries(series)),
+          json: jsonEncode(
+            _withDuplicateCount(encodeSeries(series), duplicateCount),
+          ),
         );
       default:
         throw ArgumentError.value(kind, 'kind', 'unknown catalog kind');
@@ -638,19 +764,91 @@ class CatalogRepository implements EpgProgrammeStore {
     Set<int>? ids,
     Set<String>? genres,
   }) {
-    var predicate = t.sourceKey.equals(sourceKey) & t.kind.equals(kind);
-    if (categoryId != null) {
-      predicate = predicate & _categoryPredicate(t, categoryId);
-    }
+    var predicate =
+        t.sourceKey.equals(sourceKey) &
+        t.kind.equals(kind) &
+        _filterTerms(
+          t,
+          categoryId: categoryId,
+          search: search,
+          genres: genres,
+        );
     if (ids != null) predicate = predicate & t.streamId.isIn(ids);
+    // FORK: collapse duplicate copies to one entry - but not for explicit id
+    // lookups (favorites, Android Auto, CarPlay), which must see every
+    // requested copy. Live channels are never grouped.
+    if (ids == null && kind != kCatalogKindLive) {
+      predicate =
+          predicate &
+          _duplicateRepresentativePredicate(
+            t,
+            sourceKey: sourceKey,
+            kind: kind,
+            categoryId: categoryId,
+            search: search,
+            genres: genres,
+          );
+    }
+    return predicate;
+  }
+
+  /// The category / genre / search terms shared by [_itemFilter] and the
+  /// duplicate-collapse subquery, so both match exactly the same rows.
+  Expression<bool> _filterTerms(
+    $CatalogItemsTable t, {
+    String? categoryId,
+    String? search,
+    Set<String>? genres,
+  }) {
+    Expression<bool>? predicate;
+    if (categoryId != null) {
+      predicate = _categoryPredicate(t, categoryId);
+    }
     if (genres != null && genres.isNotEmpty) {
-      predicate = predicate & _genresPredicate(t, genres);
+      final genrePredicate = _genresPredicate(t, genres);
+      predicate = predicate == null ? genrePredicate : predicate & genrePredicate;
     }
     final trimmed = search?.trim() ?? '';
     if (trimmed.isNotEmpty) {
-      predicate = predicate & _likeContains(t.nameFold, trimmed);
+      final searchPredicate = _likeContains(t.nameFold, trimmed);
+      predicate = predicate == null ? searchPredicate : predicate & searchPredicate;
     }
-    return predicate;
+    return predicate ?? const Constant(true);
+  }
+
+  /// FORK: true when [t] is the best-ranked copy of its duplicate group *among
+  /// the rows matching the same filters* - the highest preference, then the
+  /// lowest stream id. A group whose best copy is filtered out (a provider
+  /// category tab usually holds only one copy) still shows that tab's copy,
+  /// instead of the title disappearing. Rows outside a group always pass.
+  Expression<bool> _duplicateRepresentativePredicate(
+    $CatalogItemsTable t, {
+    required String sourceKey,
+    required String kind,
+    String? categoryId,
+    String? search,
+    Set<String>? genres,
+  }) {
+    final copy = _db.catalogItems.createAlias('duplicate_copy');
+    final better =
+        copy.duplicatePref.isSmallerThan(t.duplicatePref) |
+        (copy.duplicatePref.equalsExp(t.duplicatePref) &
+            copy.streamId.isSmallerThan(t.streamId));
+    final query = _db.selectOnly(copy)
+      ..addColumns([copy.streamId])
+      ..where(
+        copy.sourceKey.equals(sourceKey) &
+            copy.kind.equals(kind) &
+            copy.duplicateKey.equalsExp(t.duplicateKey) &
+            better &
+            _filterTerms(
+              copy,
+              categoryId: categoryId,
+              search: search,
+              genres: genres,
+            ),
+      );
+    return t.duplicateKey.isNull() | notExistsQuery(query);
   }
 
   /// FORK: matches rows whose [CatalogItems.genresJson] contains any of

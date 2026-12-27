@@ -2123,6 +2123,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaGenresEmpty => 'No genres available';
 
   @override
+  String get duplicatePickerTitle => 'Choose a version';
+
+  @override
+  String mediaVersionsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count versions',
+      one: '1 version',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get vodGenresDialogTitle => 'Filter Movies by Genre';
 
   @override

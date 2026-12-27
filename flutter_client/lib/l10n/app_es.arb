@@ -1021,6 +1021,8 @@
   "mediaGenresButtonCount": "Géneros ({count})",
   "mediaGenresClear": "Borrar todo",
   "mediaGenresEmpty": "No hay géneros disponibles",
+  "duplicatePickerTitle": "Elegir una versión",
+  "mediaVersionsCount": "{count, plural, =1{1 versión} other{{count} versiones}}",
   "vodGenresDialogTitle": "Filtrar películas por género",
   "seriesGenresDialogTitle": "Filtrar series por género",
   "liveTvSortDialogTitle": "Ordenar canales por",

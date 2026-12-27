@@ -3680,6 +3680,18 @@ abstract class AppLocalizations {
   /// **'No genres available'**
   String get mediaGenresEmpty;
 
+  /// No description provided for @duplicatePickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a version'**
+  String get duplicatePickerTitle;
+
+  /// No description provided for @mediaVersionsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 version} other{{count} versions}}'**
+  String mediaVersionsCount(int count);
+
   /// No description provided for @vodGenresDialogTitle.
   ///
   /// In en, this message translates to:

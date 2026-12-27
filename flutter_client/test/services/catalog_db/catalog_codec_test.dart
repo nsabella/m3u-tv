@@ -105,6 +105,43 @@ void main() {
       expect(item.genre, isNull);
       expect(encodeVod(item).containsKey('genre'), isFalse);
     });
+
+    test('round-trips the duplicate-copy fields (FORK)', () {
+      final item = VodItem.fromXtream(const {
+        'stream_id': 14,
+        'name': 'EN - Spider-Man: Brand New Day (2026)',
+        'clean_title': 'Spider-Man: Brand New Day (2026)',
+        'duplicate_key': 'tmdb:969681',
+      }, 'http://host/movie/14.mkv');
+
+      final decoded = decodeVod(encodeVod(item));
+      expect(decoded.cleanTitle, 'Spider-Man: Brand New Day (2026)');
+      expect(decoded.duplicateKey, 'tmdb:969681');
+
+      final grouped = VodItem(
+        id: 14,
+        name: item.name,
+        streamUrl: item.streamUrl,
+        containerExtension: item.containerExtension,
+        cleanTitle: item.cleanTitle,
+        duplicateKey: item.duplicateKey,
+        duplicateCount: 3,
+      );
+      expect(decodeVod(encodeVod(grouped)).duplicateCount, 3);
+    });
+
+    test('omits the duplicate-copy fields when absent', () {
+      final item = VodItem.fromXtream(const {
+        'stream_id': 15,
+        'name': 'DVR - Something',
+      }, 'http://host/movie/15.mkv');
+
+      expect(item.cleanTitle, isNull);
+      expect(item.duplicateKey, isNull);
+      expect(encodeVod(item).containsKey('clean_title'), isFalse);
+      expect(encodeVod(item).containsKey('duplicate_key'), isFalse);
+      expect(encodeVod(item).containsKey('duplicate_count'), isFalse);
+    });
   });
 
   group('series codec', () {
@@ -168,6 +205,19 @@ void main() {
       expect(series.genre, isNull);
       expect(series.episodeRunTime, isNull);
       expect(encodeSeries(series).containsKey('episode_run_time'), isFalse);
+    });
+
+    test('round-trips the duplicate-copy fields (FORK)', () {
+      final series = Series.fromXtream(const {
+        'series_id': 8,
+        'name': 'EN - The Show',
+        'clean_title': 'The Show',
+        'duplicate_key': 'tmdb:1234',
+      });
+
+      final decoded = decodeSeries(encodeSeries(series));
+      expect(decoded.cleanTitle, 'The Show');
+      expect(decoded.duplicateKey, 'tmdb:1234');
     });
   });
 }

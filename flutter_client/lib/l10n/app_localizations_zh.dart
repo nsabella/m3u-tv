@@ -2057,6 +2057,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaGenresEmpty => '没有可用的类型';
 
   @override
+  String get duplicatePickerTitle => '选择版本';
+
+  @override
+  String mediaVersionsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个版本',
+      one: '1 个版本',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get vodGenresDialogTitle => '按类型筛选电影';
 
   @override

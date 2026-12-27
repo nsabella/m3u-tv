@@ -14,6 +14,12 @@ part 'catalog_database.g.dart';
   name: 'catalog_items_name_sort',
   columns: {#sourceKey, #kind, #nameSortKey},
 )
+// FORK: backs the duplicate-collapse predicate (same-key lookups ordered by
+// preference) on VOD/series windows.
+@TableIndex(
+  name: 'catalog_items_duplicate',
+  columns: {#sourceKey, #kind, #duplicateKey, #duplicatePref},
+)
 class CatalogItems extends Table {
   /// Which configured source this row belongs to (Xtream server + account,
   /// hashed). Lets a future multi-source setup share one database.
@@ -69,6 +75,15 @@ class CatalogItems extends Table {
   /// `NaturalSortKey.encode()` of [name], so an `ORDER BY` on it matches the
   /// in-memory `compareNatural` order (Live TV's A-Z / Z-A sorts).
   TextColumn get nameSortKey => text().withDefault(const Constant(''))();
+
+  /// FORK: duplicate-variant group key from m3u-editor's `duplicate_key` (one
+  /// `tmdb:<id>` per title), set only on VOD/series rows whose group has more
+  /// than one copy. Windowed reads collapse each group to its best copy.
+  TextColumn get duplicateKey => text().nullable()();
+
+  /// FORK: this copy's rank within its duplicate group (lower wins - English
+  /// feed first, then quality); null for rows outside any group.
+  IntColumn get duplicatePref => integer().nullable()();
 
   /// Live channels only: the provider-assigned channel number, null when the
   /// provider left it blank or reported 0, so unnumbered channels sink below
@@ -212,9 +227,10 @@ class CatalogDatabase extends _$CatalogDatabase {
   ];
 
   // FORK: 9 added dynamic_positions_json, 10 added genres_json + CatalogGenres,
-  // 11 added the dynamic-category role columns to CatalogCategories.
+  // 11 added the dynamic-category role columns to CatalogCategories,
+  // 12 added duplicate_key/duplicate_pref (duplicate-copy collapsing).
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

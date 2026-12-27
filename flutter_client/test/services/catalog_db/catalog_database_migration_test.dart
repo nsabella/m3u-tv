@@ -75,4 +75,25 @@ void main() {
       'New guide',
     );
   });
+
+  test('from version 11 the catalog is dropped and refilled (FORK: v12)', () async {
+    final old = CatalogDatabase(NativeDatabase(file));
+    final oldRepo = CatalogRepository(old);
+    await oldRepo.replaceItems(
+      sourceKey: 'sports',
+      kind: kCatalogKindLive,
+      items: const [
+        Channel(id: 101, name: 'Sports One', streamUrl: 'http://host/1.ts'),
+      ],
+    );
+    await old.customStatement('PRAGMA user_version = 11');
+    await old.close();
+
+    final upgraded = CatalogDatabase(NativeDatabase(file));
+    addTearDown(upgraded.close);
+    final repo = CatalogRepository(upgraded);
+
+    // The disposable cache starts over; the next load refills it.
+    expect(await repo.countItems(sourceKey: 'sports', kind: kCatalogKindLive), 0);
+  });
 }

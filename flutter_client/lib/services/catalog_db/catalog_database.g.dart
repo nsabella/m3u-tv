@@ -156,6 +156,28 @@ class $CatalogItemsTable extends CatalogItems
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _duplicateKeyMeta = const VerificationMeta(
+    'duplicateKey',
+  );
+  @override
+  late final GeneratedColumn<String> duplicateKey = GeneratedColumn<String>(
+    'duplicate_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _duplicatePrefMeta = const VerificationMeta(
+    'duplicatePref',
+  );
+  @override
+  late final GeneratedColumn<int> duplicatePref = GeneratedColumn<int>(
+    'duplicate_pref',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _channelNumberMeta = const VerificationMeta(
     'channelNumber',
   );
@@ -203,6 +225,8 @@ class $CatalogItemsTable extends CatalogItems
     recency,
     sortIndex,
     nameSortKey,
+    duplicateKey,
+    duplicatePref,
     channelNumber,
     catchupDays,
     json,
@@ -324,6 +348,24 @@ class $CatalogItemsTable extends CatalogItems
         ),
       );
     }
+    if (data.containsKey('duplicate_key')) {
+      context.handle(
+        _duplicateKeyMeta,
+        duplicateKey.isAcceptableOrUnknown(
+          data['duplicate_key']!,
+          _duplicateKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('duplicate_pref')) {
+      context.handle(
+        _duplicatePrefMeta,
+        duplicatePref.isAcceptableOrUnknown(
+          data['duplicate_pref']!,
+          _duplicatePrefMeta,
+        ),
+      );
+    }
     if (data.containsKey('channel_number')) {
       context.handle(
         _channelNumberMeta,
@@ -415,6 +457,14 @@ class $CatalogItemsTable extends CatalogItems
         DriftSqlType.string,
         data['${effectivePrefix}name_sort_key'],
       )!,
+      duplicateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}duplicate_key'],
+      ),
+      duplicatePref: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duplicate_pref'],
+      ),
       channelNumber: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}channel_number'],
@@ -490,6 +540,15 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
   /// in-memory `compareNatural` order (Live TV's A-Z / Z-A sorts).
   final String nameSortKey;
 
+  /// FORK: duplicate-variant group key from m3u-editor's `duplicate_key` (one
+  /// `tmdb:<id>` per title), set only on VOD/series rows whose group has more
+  /// than one copy. Windowed reads collapse each group to its best copy.
+  final String? duplicateKey;
+
+  /// FORK: this copy's rank within its duplicate group (lower wins - English
+  /// feed first, then quality); null for rows outside any group.
+  final int? duplicatePref;
+
   /// Live channels only: the provider-assigned channel number, null when the
   /// provider left it blank or reported 0, so unnumbered channels sink below
   /// numbered ones under the channel-number sort.
@@ -519,6 +578,8 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     this.recency,
     required this.sortIndex,
     required this.nameSortKey,
+    this.duplicateKey,
+    this.duplicatePref,
     this.channelNumber,
     this.catchupDays,
     required this.json,
@@ -554,6 +615,12 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     }
     map['sort_index'] = Variable<int>(sortIndex);
     map['name_sort_key'] = Variable<String>(nameSortKey);
+    if (!nullToAbsent || duplicateKey != null) {
+      map['duplicate_key'] = Variable<String>(duplicateKey);
+    }
+    if (!nullToAbsent || duplicatePref != null) {
+      map['duplicate_pref'] = Variable<int>(duplicatePref);
+    }
     if (!nullToAbsent || channelNumber != null) {
       map['channel_number'] = Variable<int>(channelNumber);
     }
@@ -592,6 +659,12 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
           : Value(recency),
       sortIndex: Value(sortIndex),
       nameSortKey: Value(nameSortKey),
+      duplicateKey: duplicateKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(duplicateKey),
+      duplicatePref: duplicatePref == null && nullToAbsent
+          ? const Value.absent()
+          : Value(duplicatePref),
       channelNumber: channelNumber == null && nullToAbsent
           ? const Value.absent()
           : Value(channelNumber),
@@ -624,6 +697,8 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       recency: serializer.fromJson<int?>(json['recency']),
       sortIndex: serializer.fromJson<int>(json['sortIndex']),
       nameSortKey: serializer.fromJson<String>(json['nameSortKey']),
+      duplicateKey: serializer.fromJson<String?>(json['duplicateKey']),
+      duplicatePref: serializer.fromJson<int?>(json['duplicatePref']),
       channelNumber: serializer.fromJson<int?>(json['channelNumber']),
       catchupDays: serializer.fromJson<int?>(json['catchupDays']),
       json: serializer.fromJson<String>(json['json']),
@@ -647,6 +722,8 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       'recency': serializer.toJson<int?>(recency),
       'sortIndex': serializer.toJson<int>(sortIndex),
       'nameSortKey': serializer.toJson<String>(nameSortKey),
+      'duplicateKey': serializer.toJson<String?>(duplicateKey),
+      'duplicatePref': serializer.toJson<int?>(duplicatePref),
       'channelNumber': serializer.toJson<int?>(channelNumber),
       'catchupDays': serializer.toJson<int?>(catchupDays),
       'json': serializer.toJson<String>(json),
@@ -668,6 +745,8 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     Value<int?> recency = const Value.absent(),
     int? sortIndex,
     String? nameSortKey,
+    Value<String?> duplicateKey = const Value.absent(),
+    Value<int?> duplicatePref = const Value.absent(),
     Value<int?> channelNumber = const Value.absent(),
     Value<int?> catchupDays = const Value.absent(),
     String? json,
@@ -690,6 +769,10 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     recency: recency.present ? recency.value : this.recency,
     sortIndex: sortIndex ?? this.sortIndex,
     nameSortKey: nameSortKey ?? this.nameSortKey,
+    duplicateKey: duplicateKey.present ? duplicateKey.value : this.duplicateKey,
+    duplicatePref: duplicatePref.present
+        ? duplicatePref.value
+        : this.duplicatePref,
     channelNumber: channelNumber.present
         ? channelNumber.value
         : this.channelNumber,
@@ -722,6 +805,12 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
       nameSortKey: data.nameSortKey.present
           ? data.nameSortKey.value
           : this.nameSortKey,
+      duplicateKey: data.duplicateKey.present
+          ? data.duplicateKey.value
+          : this.duplicateKey,
+      duplicatePref: data.duplicatePref.present
+          ? data.duplicatePref.value
+          : this.duplicatePref,
       channelNumber: data.channelNumber.present
           ? data.channelNumber.value
           : this.channelNumber,
@@ -749,6 +838,8 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
           ..write('recency: $recency, ')
           ..write('sortIndex: $sortIndex, ')
           ..write('nameSortKey: $nameSortKey, ')
+          ..write('duplicateKey: $duplicateKey, ')
+          ..write('duplicatePref: $duplicatePref, ')
           ..write('channelNumber: $channelNumber, ')
           ..write('catchupDays: $catchupDays, ')
           ..write('json: $json')
@@ -772,6 +863,8 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
     recency,
     sortIndex,
     nameSortKey,
+    duplicateKey,
+    duplicatePref,
     channelNumber,
     catchupDays,
     json,
@@ -794,6 +887,8 @@ class CatalogItemRow extends DataClass implements Insertable<CatalogItemRow> {
           other.recency == this.recency &&
           other.sortIndex == this.sortIndex &&
           other.nameSortKey == this.nameSortKey &&
+          other.duplicateKey == this.duplicateKey &&
+          other.duplicatePref == this.duplicatePref &&
           other.channelNumber == this.channelNumber &&
           other.catchupDays == this.catchupDays &&
           other.json == this.json);
@@ -814,6 +909,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
   final Value<int?> recency;
   final Value<int> sortIndex;
   final Value<String> nameSortKey;
+  final Value<String?> duplicateKey;
+  final Value<int?> duplicatePref;
   final Value<int?> channelNumber;
   final Value<int?> catchupDays;
   final Value<String> json;
@@ -833,6 +930,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     this.recency = const Value.absent(),
     this.sortIndex = const Value.absent(),
     this.nameSortKey = const Value.absent(),
+    this.duplicateKey = const Value.absent(),
+    this.duplicatePref = const Value.absent(),
     this.channelNumber = const Value.absent(),
     this.catchupDays = const Value.absent(),
     this.json = const Value.absent(),
@@ -853,6 +952,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     this.recency = const Value.absent(),
     required int sortIndex,
     this.nameSortKey = const Value.absent(),
+    this.duplicateKey = const Value.absent(),
+    this.duplicatePref = const Value.absent(),
     this.channelNumber = const Value.absent(),
     this.catchupDays = const Value.absent(),
     required String json,
@@ -879,6 +980,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     Expression<int>? recency,
     Expression<int>? sortIndex,
     Expression<String>? nameSortKey,
+    Expression<String>? duplicateKey,
+    Expression<int>? duplicatePref,
     Expression<int>? channelNumber,
     Expression<int>? catchupDays,
     Expression<String>? json,
@@ -900,6 +1003,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
       if (recency != null) 'recency': recency,
       if (sortIndex != null) 'sort_index': sortIndex,
       if (nameSortKey != null) 'name_sort_key': nameSortKey,
+      if (duplicateKey != null) 'duplicate_key': duplicateKey,
+      if (duplicatePref != null) 'duplicate_pref': duplicatePref,
       if (channelNumber != null) 'channel_number': channelNumber,
       if (catchupDays != null) 'catchup_days': catchupDays,
       if (json != null) 'json': json,
@@ -922,6 +1027,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     Value<int?>? recency,
     Value<int>? sortIndex,
     Value<String>? nameSortKey,
+    Value<String?>? duplicateKey,
+    Value<int?>? duplicatePref,
     Value<int?>? channelNumber,
     Value<int?>? catchupDays,
     Value<String>? json,
@@ -942,6 +1049,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
       recency: recency ?? this.recency,
       sortIndex: sortIndex ?? this.sortIndex,
       nameSortKey: nameSortKey ?? this.nameSortKey,
+      duplicateKey: duplicateKey ?? this.duplicateKey,
+      duplicatePref: duplicatePref ?? this.duplicatePref,
       channelNumber: channelNumber ?? this.channelNumber,
       catchupDays: catchupDays ?? this.catchupDays,
       json: json ?? this.json,
@@ -996,6 +1105,12 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
     if (nameSortKey.present) {
       map['name_sort_key'] = Variable<String>(nameSortKey.value);
     }
+    if (duplicateKey.present) {
+      map['duplicate_key'] = Variable<String>(duplicateKey.value);
+    }
+    if (duplicatePref.present) {
+      map['duplicate_pref'] = Variable<int>(duplicatePref.value);
+    }
     if (channelNumber.present) {
       map['channel_number'] = Variable<int>(channelNumber.value);
     }
@@ -1028,6 +1143,8 @@ class CatalogItemsCompanion extends UpdateCompanion<CatalogItemRow> {
           ..write('recency: $recency, ')
           ..write('sortIndex: $sortIndex, ')
           ..write('nameSortKey: $nameSortKey, ')
+          ..write('duplicateKey: $duplicateKey, ')
+          ..write('duplicatePref: $duplicatePref, ')
           ..write('channelNumber: $channelNumber, ')
           ..write('catchupDays: $catchupDays, ')
           ..write('json: $json, ')
@@ -3228,6 +3345,10 @@ abstract class _$CatalogDatabase extends GeneratedDatabase {
     'catalog_items_name_sort',
     'CREATE INDEX catalog_items_name_sort ON catalog_items (source_key, kind, name_sort_key)',
   );
+  late final Index catalogItemsDuplicate = Index(
+    'catalog_items_duplicate',
+    'CREATE INDEX catalog_items_duplicate ON catalog_items (source_key, kind, duplicate_key, duplicate_pref)',
+  );
   late final Index epgProgrammesEnd = Index(
     'epg_programmes_end',
     'CREATE INDEX epg_programmes_end ON epg_programmes (source_key, end_ms)',
@@ -3243,6 +3364,7 @@ abstract class _$CatalogDatabase extends GeneratedDatabase {
     epgProgrammes,
     kvCache,
     catalogItemsNameSort,
+    catalogItemsDuplicate,
     epgProgrammesEnd,
   ];
 }
@@ -3263,6 +3385,8 @@ typedef $$CatalogItemsTableCreateCompanionBuilder =
       Value<int?> recency,
       required int sortIndex,
       Value<String> nameSortKey,
+      Value<String?> duplicateKey,
+      Value<int?> duplicatePref,
       Value<int?> channelNumber,
       Value<int?> catchupDays,
       required String json,
@@ -3284,6 +3408,8 @@ typedef $$CatalogItemsTableUpdateCompanionBuilder =
       Value<int?> recency,
       Value<int> sortIndex,
       Value<String> nameSortKey,
+      Value<String?> duplicateKey,
+      Value<int?> duplicatePref,
       Value<int?> channelNumber,
       Value<int?> catchupDays,
       Value<String> json,
@@ -3366,6 +3492,16 @@ class $$CatalogItemsTableFilterComposer
 
   ColumnFilters<String> get nameSortKey => $composableBuilder(
     column: $table.nameSortKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get duplicateKey => $composableBuilder(
+    column: $table.duplicateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get duplicatePref => $composableBuilder(
+    column: $table.duplicatePref,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3464,6 +3600,16 @@ class $$CatalogItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get duplicateKey => $composableBuilder(
+    column: $table.duplicateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get duplicatePref => $composableBuilder(
+    column: $table.duplicatePref,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get channelNumber => $composableBuilder(
     column: $table.channelNumber,
     builder: (column) => ColumnOrderings(column),
@@ -3541,6 +3687,16 @@ class $$CatalogItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get duplicateKey => $composableBuilder(
+    column: $table.duplicateKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get duplicatePref => $composableBuilder(
+    column: $table.duplicatePref,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get channelNumber => $composableBuilder(
     column: $table.channelNumber,
     builder: (column) => column,
@@ -3606,6 +3762,8 @@ class $$CatalogItemsTableTableManager
                 Value<int?> recency = const Value.absent(),
                 Value<int> sortIndex = const Value.absent(),
                 Value<String> nameSortKey = const Value.absent(),
+                Value<String?> duplicateKey = const Value.absent(),
+                Value<int?> duplicatePref = const Value.absent(),
                 Value<int?> channelNumber = const Value.absent(),
                 Value<int?> catchupDays = const Value.absent(),
                 Value<String> json = const Value.absent(),
@@ -3625,6 +3783,8 @@ class $$CatalogItemsTableTableManager
                 recency: recency,
                 sortIndex: sortIndex,
                 nameSortKey: nameSortKey,
+                duplicateKey: duplicateKey,
+                duplicatePref: duplicatePref,
                 channelNumber: channelNumber,
                 catchupDays: catchupDays,
                 json: json,
@@ -3646,6 +3806,8 @@ class $$CatalogItemsTableTableManager
                 Value<int?> recency = const Value.absent(),
                 required int sortIndex,
                 Value<String> nameSortKey = const Value.absent(),
+                Value<String?> duplicateKey = const Value.absent(),
+                Value<int?> duplicatePref = const Value.absent(),
                 Value<int?> channelNumber = const Value.absent(),
                 Value<int?> catchupDays = const Value.absent(),
                 required String json,
@@ -3665,6 +3827,8 @@ class $$CatalogItemsTableTableManager
                 recency: recency,
                 sortIndex: sortIndex,
                 nameSortKey: nameSortKey,
+                duplicateKey: duplicateKey,
+                duplicatePref: duplicatePref,
                 channelNumber: channelNumber,
                 catchupDays: catchupDays,
                 json: json,

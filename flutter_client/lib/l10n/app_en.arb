@@ -1287,6 +1287,15 @@
   },
   "mediaGenresClear": "Clear All",
   "mediaGenresEmpty": "No genres available",
+  "duplicatePickerTitle": "Choose a version",
+  "mediaVersionsCount": "{count, plural, =1{1 version} other{{count} versions}}",
+  "@mediaVersionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "vodGenresDialogTitle": "Filter Movies by Genre",
   "seriesGenresDialogTitle": "Filter Series by Genre",
   "liveTvSortDialogTitle": "Sort Channels By",

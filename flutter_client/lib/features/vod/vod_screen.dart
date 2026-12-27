@@ -18,6 +18,7 @@ import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/catalog_window.dart';
 import 'package:m3u_tv/shared/catalog_window_grid.dart';
 import 'package:m3u_tv/shared/category_open_request.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/formatters.dart';
 import 'package:m3u_tv/shared/image_quality_scope.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
@@ -320,7 +321,19 @@ class _VodScreenState extends ConsumerState<VodScreen>
       favoritesFirst: _favoritesFirst ? _favoriteIds : const <int>{},
     );
     if (!mounted || generation != _revealGeneration) return;
-    final index = ids.indexOf(item.id);
+    var index = ids.indexOf(item.id);
+    // FORK: the watched copy may not be the visible face of its duplicate
+    // group - reveal that group's representative instead.
+    if (index < 0 && item.duplicateKey != null) {
+      final representativeId = await _repo.activeDuplicateRepresentativeId(
+        kind: kCatalogKindVod,
+        duplicateKey: item.duplicateKey!,
+        categoryId: categoryId,
+        genres: _selectedGenres.isEmpty ? null : _selectedGenres,
+      );
+      if (representativeId != null) index = ids.indexOf(representativeId);
+    }
+    if (!mounted || generation != _revealGeneration) return;
     if (index < 0) return;
 
     setState(() => _revealIndex = index);
@@ -604,10 +617,16 @@ class _VodScreenState extends ConsumerState<VodScreen>
     autofocus: autofocus,
     focusNode: focusNode,
     item: MediaPreviewItem(
-      title: item.name,
+      // FORK: prefix-free title; the raw provider name lives in the picker.
+      title: displayTitle(name: item.name, cleanTitle: item.cleanTitle),
       imageUrl: item.logoUrl,
       subtitle: item.year,
       ratingLabel: item.rating == null ? null : formatRating(item.rating!),
+      // FORK: how many provider copies this entry stands for.
+      overlayBadges: [
+        if ((item.duplicateCount ?? 0) > 1)
+          AppLocalizations.of(context).mediaVersionsCount(item.duplicateCount!),
+      ],
       fallbackIcon: Icons.movie,
       isFavorite: _favoriteIds.contains(item.id),
       onTap: () => widget.onVodSelect(item),

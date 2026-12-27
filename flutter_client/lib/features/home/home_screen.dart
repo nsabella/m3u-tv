@@ -32,6 +32,7 @@ import 'package:m3u_tv/shared/channel_context.dart';
 import 'package:m3u_tv/shared/channel_grid_tile.dart';
 import 'package:m3u_tv/shared/channel_sort.dart';
 import 'package:m3u_tv/shared/continue_watching_items.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/formatters.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:m3u_tv/shared/media_sort.dart';
@@ -1518,7 +1519,8 @@ class _MoviesRowState extends ConsumerState<_MoviesRow> {
       items: (items ?? const [])
           .map(
             (item) => MediaPreviewItem(
-              title: item.name,
+              // FORK: prefix-free title - see shared/duplicate_versions.dart.
+              title: displayTitle(name: item.name, cleanTitle: item.cleanTitle),
               imageUrl: item.logoUrl,
               subtitle: item.year ?? l.homeMovie,
               ratingLabel: item.rating == null
@@ -1677,7 +1679,11 @@ class _SeriesRowState extends ConsumerState<_SeriesRow> {
       items: (items ?? const [])
           .map(
             (series) => MediaPreviewItem(
-              title: series.name,
+              // FORK: prefix-free title - see shared/duplicate_versions.dart.
+              title: displayTitle(
+                name: series.name,
+                cleanTitle: series.cleanTitle,
+              ),
               imageUrl: series.coverUrl,
               subtitle: series.year ?? l.navSeries,
               ratingLabel: series.rating == null

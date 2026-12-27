@@ -60,6 +60,7 @@ import 'package:m3u_tv/shared/app_palette_background.dart';
 import 'package:m3u_tv/shared/background_frame.dart';
 import 'package:m3u_tv/shared/channel_context.dart';
 import 'package:m3u_tv/shared/desktop_back_key.dart';
+import 'package:m3u_tv/shared/duplicate_variant_picker.dart'; // FORK
 import 'package:m3u_tv/shared/dvr_action_dialogs.dart';
 import 'package:m3u_tv/shared/dvr_schedule_feedback.dart';
 import 'package:m3u_tv/shared/host_platform.dart';
@@ -1949,12 +1950,64 @@ class AppShellState extends ConsumerState<AppShell>
   bool handleBackFromTopLevelRoute() => _handleShortcutBack();
 
   void _openVod(VodItem item) {
-    // No `fullScreen: true` - the VOD details route is top-level (see
-    // go_router_config.dart), so it already covers the whole screen by
-    // painting above AppShell in the root Navigator. Flipping the
-    // sidebar-hide flag here would relayout AppShell for nothing visible,
-    // since this push already covers it entirely.
+    // FORK: a card that stands for several provider copies (same TMDB title)
+    // opens the version picker first; the chosen copy's details page follows.
+    if (item.duplicateKey != null) {
+      unawaited(_chooseVodVariant(item));
+      return;
+    }
+    _pushVodDetails(item);
+  }
+
+  /// No `fullScreen: true` - the VOD details route is top-level (see
+  /// go_router_config.dart), so it already covers the whole screen by
+  /// painting above AppShell in the root Navigator. Flipping the
+  /// sidebar-hide flag here would relayout AppShell for nothing visible,
+  /// since this push already covers it entirely.
+  void _pushVodDetails(VodItem item) {
     unawaited(_pushDetail(RouteNames.vodDetailsFor(item.id), extra: item));
+  }
+
+  /// FORK: lists the copies of [item]'s duplicate group and opens the chosen
+  /// one. Falls back to the tapped copy when the catalog no longer holds a
+  /// second copy (e.g. the group changed since the row was read).
+  Future<void> _chooseVodVariant(VodItem item) async {
+    final key = item.duplicateKey;
+    if (key == null) {
+      _pushVodDetails(item);
+      return;
+    }
+    final variants = await ref
+        .read(catalogRepositoryProvider)
+        .activeDuplicateVariants<VodItem>(
+          kind: kCatalogKindVod,
+          duplicateKey: key,
+        );
+    if (!mounted) return;
+    if (variants.length < 2) {
+      _pushVodDetails(item);
+      return;
+    }
+    final categoryNames = {
+      for (final category in ref.read(vodCategoriesProvider))
+        category.id: category.name,
+    };
+    await showDuplicateVariantPicker(
+      context,
+      title: AppLocalizations.of(context).duplicatePickerTitle,
+      choices: [
+        for (final variant in variants)
+          DuplicateVariantChoice(
+            label: variant.name,
+            subtitle: _variantSubtitle(
+              categoryNames[variant.categoryId],
+              variant.containerExtension,
+            ),
+            icon: Icons.movie,
+            onSelected: () => _pushVodDetails(variant),
+          ),
+      ],
+    );
   }
 
   void _openRequestResult(ContentRequestSearchResult result) {
@@ -1971,10 +2024,70 @@ class AppShellState extends ConsumerState<AppShell>
   }
 
   void _openSeries(Series series) {
-    // See _openVod - the series details route is top-level too.
+    // FORK: see _openVod - duplicate copies open the version picker first.
+    if (series.duplicateKey != null) {
+      unawaited(_chooseSeriesVariant(series));
+      return;
+    }
+    _pushSeriesDetails(series);
+  }
+
+  // See _openVod - the series details route is top-level too.
+  void _pushSeriesDetails(Series series) {
     unawaited(
       _pushDetail(RouteNames.seriesDetailsFor(series.id), extra: series),
     );
+  }
+
+  /// FORK: series counterpart of [_chooseVodVariant].
+  Future<void> _chooseSeriesVariant(Series series) async {
+    final key = series.duplicateKey;
+    if (key == null) {
+      _pushSeriesDetails(series);
+      return;
+    }
+    final variants = await ref
+        .read(catalogRepositoryProvider)
+        .activeDuplicateVariants<Series>(
+          kind: kCatalogKindSeries,
+          duplicateKey: key,
+        );
+    if (!mounted) return;
+    if (variants.length < 2) {
+      _pushSeriesDetails(series);
+      return;
+    }
+    final categoryNames = {
+      for (final category in ref.read(seriesCategoriesProvider))
+        category.id: category.name,
+    };
+    await showDuplicateVariantPicker(
+      context,
+      title: AppLocalizations.of(context).duplicatePickerTitle,
+      choices: [
+        for (final variant in variants)
+          DuplicateVariantChoice(
+            label: variant.name,
+            subtitle: _variantSubtitle(
+              categoryNames[variant.categoryId],
+              null,
+            ),
+            icon: Icons.tv,
+            onSelected: () => _pushSeriesDetails(variant),
+          ),
+      ],
+    );
+  }
+
+  /// FORK: the version picker's subtitle for one duplicate copy - its
+  /// provider group and (movies) file format.
+  String? _variantSubtitle(String? categoryName, String? containerExtension) {
+    final format = containerExtension?.trim().toUpperCase();
+    final parts = [
+      if (categoryName != null && categoryName.isNotEmpty) categoryName,
+      if (format != null && format.isNotEmpty) format,
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   void _openAioStreamsItem(AIOStreamsItem item, int integrationId) {

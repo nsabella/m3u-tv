@@ -3,6 +3,7 @@ import 'package:m3u_tv/services/catalog_db/catalog_codec.dart'
     show kCatalogKindSeries, kCatalogKindVod;
 import 'package:m3u_tv/services/catalog_db/catalog_repository.dart';
 import 'package:m3u_tv/services/domain_models.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/formatters.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,13 +153,18 @@ MediaPreviewItem? _resumePreviewItem(
             1.0,
           )
         : null;
+    // FORK: prefix-free title - see shared/duplicate_versions.dart.
+    final itemTitle = displayTitle(
+      name: item.name,
+      cleanTitle: item.cleanTitle,
+    );
     return MediaPreviewItem(
-      title: item.name,
+      title: itemTitle,
       imageUrl: item.logoUrl,
       fallbackIcon: Icons.movie,
       imageFit: BoxFit.contain,
       imageBackgroundColor: Colors.black,
-      fallbackTitle: item.name,
+      fallbackTitle: itemTitle,
       progressFraction: fraction,
       overlayBadges: <String>[
         if (item.rating != null) formatRating(item.rating!),
@@ -172,7 +178,14 @@ MediaPreviewItem? _resumePreviewItem(
   if (progress.contentType == ContentType.episode) {
     if (progress.seriesId != null &&
         (progress.seriesName != null || progress.title != null)) {
-      final displayTitle = progress.seriesName ?? progress.title!;
+      final seriesFallback = seriesById[progress.seriesId];
+      // FORK: prefix-free series title when the catalog has it.
+      final seriesTitle = seriesFallback == null
+          ? (progress.seriesName ?? progress.title!)
+          : displayTitle(
+              name: progress.seriesName ?? seriesFallback.name,
+              cleanTitle: seriesFallback.cleanTitle,
+            );
       final fraction =
           (progress.durationSeconds != null && progress.durationSeconds! > 0)
           ? (progress.positionSeconds / progress.durationSeconds!).clamp(
@@ -185,9 +198,8 @@ MediaPreviewItem? _resumePreviewItem(
           (progress.seasonNumber != null
               ? 'Season ${progress.seasonNumber}'
               : null);
-      final seriesFallback = seriesById[progress.seriesId];
       return MediaPreviewItem(
-        title: displayTitle,
+        title: seriesTitle,
         subtitle: episodeSubtitle,
         imageUrl:
             progress.thumbnailUrl ??
@@ -195,7 +207,7 @@ MediaPreviewItem? _resumePreviewItem(
             seriesFallback?.backdropUrl ??
             seriesFallback?.coverUrl,
         fallbackIcon: Icons.tv,
-        fallbackTitle: displayTitle,
+        fallbackTitle: seriesTitle,
         progressFraction: progress.upNext ? null : fraction,
         upNextLabel: progress.upNext
             ? AppLocalizations.of(context).homeUpNext
@@ -215,14 +227,19 @@ MediaPreviewItem? _resumePreviewItem(
     if (progress.seriesId != null) {
       final series = seriesById[progress.seriesId];
       if (series == null) return null;
+      // FORK: prefix-free title.
+      final seriesTitle = displayTitle(
+        name: series.name,
+        cleanTitle: series.cleanTitle,
+      );
       return MediaPreviewItem(
-        title: series.name,
+        title: seriesTitle,
         imageUrl: series.backdropUrl ?? series.coverUrl,
         subtitle: progress.seasonNumber != null
             ? AppLocalizations.of(context).homeSeason(progress.seasonNumber!)
             : AppLocalizations.of(context).navSeries,
         fallbackIcon: Icons.tv,
-        fallbackTitle: series.name,
+        fallbackTitle: seriesTitle,
         onTap: () => onProgressSelect(progress),
         onFocused: onFocused,
         onHoverChanged: onHoverChanged,

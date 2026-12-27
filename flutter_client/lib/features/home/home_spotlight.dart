@@ -9,6 +9,7 @@ import 'package:m3u_tv/l10n/app_localizations.dart';
 import 'package:m3u_tv/services/aiostreams_api_service.dart';
 import 'package:m3u_tv/services/domain_models.dart';
 import 'package:m3u_tv/services/sports_models.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/formatters.dart';
 import 'package:m3u_tv/shared/media_browsing_widgets.dart'
     show HoverIntentCallback;
@@ -417,7 +418,11 @@ HomeSpotlight resolveHomeSpotlight(
       final rating = info?.rating ?? item.rating;
       return HomeSpotlight(
         key: target.key,
-        title: nullIfBlank(info?.name) ?? item.name,
+        // FORK: prefix-free title (the server's `info.name` keeps the prefix).
+        title: displayTitle(
+          name: nullIfBlank(info?.name) ?? item.name,
+          cleanTitle: item.cleanTitle,
+        ),
         clearLogoUrl: nullIfBlank(info?.clearLogoUrl),
         backdropUrl: backdrop,
         toneUrl: backdrop ?? nullIfBlank(info?.coverUrl) ?? item.logoUrl,
@@ -440,7 +445,8 @@ HomeSpotlight resolveHomeSpotlight(
       final rating = series.rating;
       return HomeSpotlight(
         key: target.key,
-        title: series.name,
+        // FORK: prefix-free title - see the movie case above.
+        title: displayTitle(name: series.name, cleanTitle: series.cleanTitle),
         clearLogoUrl: nullIfBlank(series.clearLogoUrl),
         backdropUrl: backdrop,
         toneUrl: backdrop ?? series.coverUrl,

@@ -59,10 +59,15 @@ class SeriesDetailsScreen extends StatefulWidget {
     this.onTapMember,
     this.onDeleteRecording,
     this.favoritesService,
+    this.sourceLabel, // FORK
   });
 
   final int seriesId;
   final String seriesName;
+
+  /// FORK: which provider copy of a duplicated show this page shows ("EN",
+  /// "SC-4K"). Null renders no source chip.
+  final String? sourceLabel;
 
   /// Cover image URL passed immediately on navigation so something shows
   /// behind the spinner before the series info API call resolves.
@@ -233,6 +238,10 @@ class _SeriesDetailsScreenState extends State<SeriesDetailsScreen> {
           }
           return _SeriesDetailsBody(
             info: info,
+            // FORK: the prefix-free title / duplicate-variant source label
+            // the route was opened with.
+            seriesName: widget.seriesName,
+            sourceLabel: widget.sourceLabel,
             selectedSeason: _selectedSeason,
             progressList: _effectiveProgress,
             dominantColor: _dominantColor,
@@ -448,6 +457,8 @@ class _SeriesDetailsScreenState extends State<SeriesDetailsScreen> {
 class _SeriesDetailsBody extends StatelessWidget {
   const _SeriesDetailsBody({
     required this.info,
+    required this.seriesName, // FORK
+    this.sourceLabel, // FORK
     required this.selectedSeason,
     required this.progressList,
     required this.dominantColor,
@@ -467,6 +478,11 @@ class _SeriesDetailsBody extends StatelessWidget {
   });
 
   final SeriesInfo info;
+
+  /// FORK: prefix-free title from the catalog row, and which provider copy
+  /// this page shows ("EN", "SC-4K").
+  final String seriesName;
+  final String? sourceLabel;
   final int? selectedSeason;
   final List<Progress> progressList;
   final Color? dominantColor;
@@ -775,6 +791,8 @@ class _SeriesDetailsBody extends StatelessWidget {
     final avgRuntime = _averageRuntimeLabel;
     final chips = <MetaChipData>[
       if (info.isDvrRecording) MetaChipData.recording(l.detailDvrBadge),
+      // FORK: which provider copy of a duplicated show this page shows.
+      if (sourceLabel case final source?) MetaChipData.source(source),
       if (info.series.genre case final genre?) MetaChipData.genre(genre),
       if (seasonCount > 0)
         MetaChipData.seasons('$seasonCount ${l.seriesSeasons}'),
@@ -785,7 +803,9 @@ class _SeriesDetailsBody extends StatelessWidget {
     // The play / start-over buttons are rendered separately (on the season
     // picker's line), so this only carries title + chips + synopsis.
     return ItemMetaInfo(
-      name: info.series.name,
+      // FORK: the prefix-free name the router passed in, not the server's
+      // prefixed one.
+      name: seriesName,
       clearLogoUrl: info.series.clearLogoUrl,
       year: info.series.year,
       contentRating: info.series.contentRating,

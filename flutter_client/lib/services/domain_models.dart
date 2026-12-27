@@ -172,6 +172,9 @@ class VodItem {
     this.rating,
     this.year,
     this.addedAt,
+    this.cleanTitle,
+    this.duplicateKey,
+    this.duplicateCount,
   });
 
   final int id;
@@ -209,6 +212,19 @@ class VodItem {
   /// (Xtream `added`). Drives the "Recently Added" sort.
   final int? addedAt;
 
+  /// FORK: m3u-editor's prefix-free display title (`clean_title` on
+  /// `get_vod_streams`). Absent on DVR recordings and older editors.
+  final String? cleanTitle;
+
+  /// FORK: duplicate-variant group key (`duplicate_key`, one `tmdb:<id>` per
+  /// title). Every copy of the same movie shares it; absent for DVR
+  /// recordings, rows without a TMDB id, and older editors.
+  final String? duplicateKey;
+
+  /// FORK: how many copies this movie has in the catalog (`duplicate_count`,
+  /// computed by the catalog on write). Null outside a duplicate group.
+  final int? duplicateCount;
+
   factory VodItem.fromXtream(Map<String, Object?> json, String streamUrl) =>
       VodItem(
         id: _asInt(json['stream_id']),
@@ -223,6 +239,9 @@ class VodItem {
         rating: _asDoubleOrNull(json['rating']),
         year: _yearString(json['year']),
         addedAt: _epochSeconds(json['added']),
+        cleanTitle: nullIfBlank(_asNullableString(json['clean_title'])), // FORK
+        duplicateKey: nullIfBlank(_asNullableString(json['duplicate_key'])),
+        duplicateCount: _asIntOrNull(json['duplicate_count']),
       );
 }
 
@@ -618,6 +637,9 @@ class Series {
     this.related,
     this.trailerUrl,
     this.lastModifiedAt,
+    this.cleanTitle,
+    this.duplicateKey,
+    this.duplicateCount,
   });
 
   final int id;
@@ -674,6 +696,17 @@ class Series {
   /// seconds (Xtream `last_modified`). Drives the "Recently Updated" sort.
   final int? lastModifiedAt;
 
+  /// FORK: m3u-editor's prefix-free display title (`clean_title` on
+  /// `get_series`). Absent on DVR-created series and older editors.
+  final String? cleanTitle;
+
+  /// FORK: duplicate-variant group key (`duplicate_key`) - see
+  /// [VodItem.duplicateKey].
+  final String? duplicateKey;
+
+  /// FORK: copies of this show in the catalog - see [VodItem.duplicateCount].
+  final int? duplicateCount;
+
   factory Series.fromXtream(Map<String, Object?> json) => Series(
     id: _asInt(json['series_id']),
     name: '${json['name'] ?? ''}',
@@ -700,6 +733,9 @@ class Series {
     related: _parseRelatedList(json['related']),
     trailerUrl: _youtubeTrailerUrl(json['youtube_trailer']),
     lastModifiedAt: _epochSeconds(json['last_modified']),
+    cleanTitle: nullIfBlank(_asNullableString(json['clean_title'])), // FORK
+    duplicateKey: nullIfBlank(_asNullableString(json['duplicate_key'])),
+    duplicateCount: _asIntOrNull(json['duplicate_count']),
   );
 }
 

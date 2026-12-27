@@ -17,6 +17,7 @@ import 'package:m3u_tv/services/sports_service.dart';
 import 'package:m3u_tv/shared/channel_context.dart';
 import 'package:m3u_tv/shared/channel_sort.dart';
 import 'package:m3u_tv/shared/continue_watching_items.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 
 /// What a home screen card asked the app to open.
 sealed class HomeScreenLaunch {
@@ -526,7 +527,11 @@ class AndroidHomeScreenBridge {
       'launch': launch,
     };
     if (progress.contentType == ContentType.vod) {
-      final title = progress.title ?? vod?.name;
+      // FORK: prefer the catalog's prefix-free title over the raw one stored
+      // with the progress row.
+      final title = vod == null
+          ? progress.title
+          : displayTitle(name: vod.name, cleanTitle: vod.cleanTitle);
       if (title == null) return null;
       return {
         'key': 'vod:${progress.streamId}',
@@ -537,7 +542,13 @@ class AndroidHomeScreenBridge {
       };
     }
     if (progress.contentType == ContentType.episode) {
-      final title = progress.seriesName ?? series?.name ?? progress.title;
+      // FORK: prefix-free series title when the catalog has it.
+      final title = series == null
+          ? (progress.seriesName ?? progress.title)
+          : displayTitle(
+              name: progress.seriesName ?? series.name,
+              cleanTitle: series.cleanTitle,
+            );
       if (title == null || progress.seriesId == null) return null;
       return {
         'key': 'episode:${progress.streamId}',

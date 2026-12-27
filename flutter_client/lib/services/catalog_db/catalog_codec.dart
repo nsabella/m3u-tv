@@ -56,6 +56,10 @@ Map<String, Object?> encodeVod(VodItem item) => <String, Object?>{
   if (item.rating != null) 'rating': item.rating,
   if (item.year != null) 'year': item.year,
   if (item.addedAt != null) 'added': item.addedAt,
+  // FORK: duplicate-variant grouping / prefix-free display title.
+  if (item.cleanTitle != null) 'clean_title': item.cleanTitle,
+  if (item.duplicateKey != null) 'duplicate_key': item.duplicateKey,
+  if (item.duplicateCount != null) 'duplicate_count': item.duplicateCount,
 };
 
 VodItem decodeVod(Map<String, Object?> json) => VodItem(
@@ -71,6 +75,9 @@ VodItem decodeVod(Map<String, Object?> json) => VodItem(
   rating: asDouble(json['rating']),
   year: nullableString(json['year']),
   addedAt: asIntOrNull(json['added']),
+  cleanTitle: nullableString(json['clean_title']), // FORK
+  duplicateKey: nullableString(json['duplicate_key']),
+  duplicateCount: asIntOrNull(json['duplicate_count']),
 );
 
 Map<String, Object?> encodeSeries(Series series) => <String, Object?>{
@@ -93,6 +100,10 @@ Map<String, Object?> encodeSeries(Series series) => <String, Object?>{
   if (series.episodeRunTime != null) 'episode_run_time': series.episodeRunTime,
   if (series.trailerUrl != null) 'youtube_trailer': series.trailerUrl,
   if (series.lastModifiedAt != null) 'last_modified': series.lastModifiedAt,
+  // FORK: duplicate-variant grouping / prefix-free display title.
+  if (series.cleanTitle != null) 'clean_title': series.cleanTitle,
+  if (series.duplicateKey != null) 'duplicate_key': series.duplicateKey,
+  if (series.duplicateCount != null) 'duplicate_count': series.duplicateCount,
 };
 
 Series decodeSeries(Map<String, Object?> json) => Series.fromXtream(json);

@@ -1218,6 +1218,71 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a duplicated movie opens the version picker and the chosen copy (FORK)',
+    (tester) async {
+      final appState = _testAppState(
+        xtreamService: _NavigationXtreamService(
+          vodItems: const <VodItem>[
+            VodItem(
+              id: 201,
+              name: 'EN - Route Movie (2020)',
+              streamUrl: 'http://example.com/movie/201.mp4',
+              containerExtension: 'mp4',
+              categoryId: 'vod',
+              cleanTitle: 'Route Movie (2020)',
+              duplicateKey: 'tmdb:1',
+            ),
+            VodItem(
+              id: 202,
+              name: 'SC-4K - Route Movie (2020)',
+              streamUrl: 'http://example.com/movie/202.mp4',
+              containerExtension: 'mp4',
+              categoryId: 'vod',
+              cleanTitle: 'Route Movie (2020)',
+              duplicateKey: 'tmdb:1',
+            ),
+          ],
+        ),
+      );
+      addTearDown(appState.dispose);
+      await appState.connectXtream(
+        const UserCredentials(
+          server: 'http://example.com',
+          username: 'user',
+          password: 'pass',
+        ),
+      );
+
+      await tester.pumpWidget(
+        _TestApp(deviceType: DeviceType.tv, appState: appState),
+      );
+      await _pumpAppFrame(tester);
+
+      await tester.tap(_sidebarText('Movies'));
+      await _pumpAppFrame(tester);
+
+      // One collapsed card, showing the prefix-free title.
+      expect(find.text('EN - Route Movie (2020)'), findsNothing);
+      expect(find.text('Route Movie (2020)'), findsWidgets);
+
+      await tester.tap(find.text('Route Movie (2020)').last);
+      await _pumpAppFrame(tester);
+
+      // The picker lists every provider copy with its raw name.
+      expect(find.text('Choose a version'), findsOneWidget);
+      expect(find.text('EN - Route Movie (2020)'), findsOneWidget);
+      expect(find.text('SC-4K - Route Movie (2020)'), findsOneWidget);
+
+      await tester.tap(find.text('SC-4K - Route Movie (2020)'));
+      await _pumpAppFrame(tester);
+
+      expect(find.byType(VodDetailsScreen), findsOneWidget);
+      expect(find.text('Play movie'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('Router back dispatch closes active live player', (
     tester,
   ) async {

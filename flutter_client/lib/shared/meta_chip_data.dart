@@ -17,6 +17,7 @@ enum MetaChipKind {
   recording,
   schedule,
   channel,
+  source, // FORK: duplicate-variant source ("EN", "SC-4K")
 }
 
 /// A single metadata chip's value. Kept free of widget imports so models
@@ -52,6 +53,11 @@ class MetaChipData {
       detail = null;
   const MetaChipData.channel(this.label)
     : kind = MetaChipKind.channel,
+      detail = null;
+
+  /// FORK: which provider copy of a duplicated title this is ("EN", "SC-4K").
+  const MetaChipData.source(this.label)
+    : kind = MetaChipKind.source,
       detail = null;
 
   /// A score as "7.5" (the chip draws the star), with an optional [source]

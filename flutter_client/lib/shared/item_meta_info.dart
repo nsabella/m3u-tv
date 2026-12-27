@@ -360,6 +360,7 @@ class MetadataChip extends StatelessWidget {
     MetaChipKind.seasons => Icons.video_library_outlined,
     MetaChipKind.recording => Icons.fiber_manual_record,
     MetaChipKind.channel => Icons.live_tv_rounded,
+    MetaChipKind.source => Icons.layers_rounded, // FORK: duplicate-variant copy
     _ => null,
   };
 
@@ -404,7 +405,9 @@ class MetadataChip extends StatelessWidget {
       case MetaChipKind.year:
       case MetaChipKind.genre:
         foreground = colorScheme.onSurfaceVariant;
+      // FORK: the duplicate-variant source chip reuses the format styling.
       case MetaChipKind.format:
+      case MetaChipKind.source:
         background = Colors.transparent;
         border = BorderSide(color: colorScheme.outline);
         radius = 4;

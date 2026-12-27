@@ -17,6 +17,8 @@ VodItem _vod(
   int? addedAt,
   String? genre,
   Map<String, int> dynamicPositions = const {},
+  String? cleanTitle, // FORK
+  String? duplicateKey, // FORK
 }) => VodItem(
   id: id,
   name: name,
@@ -28,6 +30,8 @@ VodItem _vod(
   rating: rating,
   year: year,
   addedAt: addedAt,
+  cleanTitle: cleanTitle,
+  duplicateKey: duplicateKey,
 );
 
 Channel _channel(
@@ -1163,5 +1167,173 @@ void main() {
       categoryIds: ['10', '20', '30'],
     );
     expect(counts, {'10': 2, '20': 1, '30': 0});
+  });
+
+  group('duplicate copies (FORK)', () {
+    const clean = 'Spider-Man: Brand New Day (2026)';
+
+    Future<void> seedCopies() => repo.replaceItems(
+      sourceKey: 's1',
+      kind: kCatalogKindVod,
+      items: [
+        _vod(
+          1,
+          'SC-4K - $clean',
+          category: '4k',
+          cleanTitle: clean,
+          duplicateKey: 'tmdb:969681',
+        ),
+        _vod(
+          2,
+          'EN - $clean',
+          category: 'en',
+          cleanTitle: clean,
+          duplicateKey: 'tmdb:969681',
+        ),
+        _vod(
+          3,
+          'SC - $clean',
+          category: 'sc',
+          cleanTitle: clean,
+          duplicateKey: 'tmdb:969681',
+        ),
+        _vod(4, 'Single Movie', cleanTitle: 'Single Movie'),
+      ],
+    );
+
+    test('collapses each group to one entry, English copy first', () async {
+      await seedCopies();
+
+      final page = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        offset: 0,
+        limit: 10,
+      );
+
+      expect(page.map((v) => v.id), [2, 4]);
+      expect(page.first.duplicateCount, 3);
+      expect(page.last.duplicateCount, isNull);
+      expect(
+        await repo.countItems(sourceKey: 's1', kind: kCatalogKindVod),
+        2,
+      );
+    });
+
+    test('prefers the best quality when no English copy exists', () async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [
+          _vod(1, 'SC - Movie (2020)', cleanTitle: 'Movie (2020)', duplicateKey: 'tmdb:1'),
+          _vod(2, 'SC-4K - Movie (2020)', cleanTitle: 'Movie (2020)', duplicateKey: 'tmdb:1'),
+          _vod(3, 'NF - Movie (2020)', cleanTitle: 'Movie (2020)', duplicateKey: 'tmdb:1'),
+        ],
+      );
+
+      final page = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        offset: 0,
+        limit: 10,
+      );
+      expect(page.map((v) => v.id), [2]);
+    });
+
+    test("a category filter keeps that category's own copy", () async {
+      await seedCopies();
+
+      final scPage = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        categoryId: 'sc',
+        offset: 0,
+        limit: 10,
+      );
+      expect(scPage.map((v) => v.id), [3]);
+
+      final enPage = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        categoryId: 'en',
+        offset: 0,
+        limit: 10,
+      );
+      expect(enPage.map((v) => v.id), [2]);
+    });
+
+    test('explicit id lookups bypass the collapse', () async {
+      await seedCopies();
+
+      final page = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        ids: {1, 2, 3},
+        offset: 0,
+        limit: 10,
+      );
+      expect(page.map((v) => v.id).toSet(), {1, 2, 3});
+    });
+
+    test('activeDuplicateVariants lists the copies best-first', () async {
+      await seedCopies();
+      repo.shownSource = 's1';
+
+      final variants = await repo.activeDuplicateVariants<VodItem>(
+        kind: kCatalogKindVod,
+        duplicateKey: 'tmdb:969681',
+      );
+      expect(variants.map((v) => v.id), [2, 1, 3]);
+      expect(variants.first.duplicateKey, 'tmdb:969681');
+    });
+
+    test('promotes the clean title for search and A-Z sorting', () async {
+      await seedCopies();
+
+      final search = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        search: 'brand new day',
+        offset: 0,
+        limit: 10,
+      );
+      expect(search.map((v) => v.id), [2]);
+
+      final byName = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        sort: CatalogSort.nameNatural,
+        offset: 0,
+        limit: 10,
+      );
+      // "Single Movie" < "Spider-Man…" - the provider prefixes ("EN - ") do
+      // not sort first any more.
+      expect(byName.map((v) => v.id), [4, 2]);
+    });
+
+    test('a key shared by a single row is not stored', () async {
+      await repo.replaceItems(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        items: [
+          _vod(1, 'Lonely', cleanTitle: 'Lonely', duplicateKey: 'tmdb:7'),
+        ],
+      );
+
+      final page = await repo.pageItems<VodItem>(
+        sourceKey: 's1',
+        kind: kCatalogKindVod,
+        offset: 0,
+        limit: 10,
+      );
+      expect(page.single.duplicateCount, isNull);
+      expect(
+        await repo.activeDuplicateVariants<VodItem>(
+          kind: kCatalogKindVod,
+          duplicateKey: 'tmdb:7',
+        ),
+        isEmpty,
+      );
+    });
   });
 }

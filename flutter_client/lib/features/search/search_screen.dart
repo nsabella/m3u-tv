@@ -16,6 +16,7 @@ import 'package:m3u_tv/shared/app_loading_indicator.dart';
 import 'package:m3u_tv/shared/channel_context.dart';
 import 'package:m3u_tv/shared/channel_grid_tile.dart';
 import 'package:m3u_tv/shared/dpad_tab_bar.dart';
+import 'package:m3u_tv/shared/duplicate_versions.dart'; // FORK
 import 'package:m3u_tv/shared/epg_show_results.dart';
 import 'package:m3u_tv/shared/epg_show_search_controller.dart';
 import 'package:m3u_tv/shared/formatters.dart';
@@ -791,7 +792,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   MediaPreviewItem _vodItem(VodItem item) {
     final rating = item.rating;
     return MediaPreviewItem(
-      title: item.name,
+      // FORK: prefix-free title - see shared/duplicate_versions.dart.
+      title: displayTitle(name: item.name, cleanTitle: item.cleanTitle),
       imageUrl: item.logoUrl,
       subtitle: item.year,
       ratingLabel: rating == null ? null : formatRating(rating),
@@ -805,7 +807,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   MediaPreviewItem _seriesItem(Series series) {
     final rating = series.rating;
     return MediaPreviewItem(
-      title: series.name,
+      // FORK: prefix-free title - see _vodItem.
+      title: displayTitle(name: series.name, cleanTitle: series.cleanTitle),
       imageUrl: series.coverUrl,
       subtitle: series.year,
       ratingLabel: rating == null ? null : formatRating(rating),

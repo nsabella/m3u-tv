@@ -1033,6 +1033,8 @@
   "mediaGenresButtonCount": "类型（{count}）",
   "mediaGenresClear": "全部清除",
   "mediaGenresEmpty": "没有可用的类型",
+  "duplicatePickerTitle": "选择版本",
+  "mediaVersionsCount": "{count, plural, =1{1 个版本} other{{count} 个版本}}",
   "vodGenresDialogTitle": "按类型筛选电影",
   "seriesGenresDialogTitle": "按类型筛选剧集",
   "liveTvSortDialogTitle": "频道排序方式",
