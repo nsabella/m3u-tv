@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:m3u_tv/services/http_post_redirects.dart';
 import 'package:m3u_tv/services/json_isolate.dart';
 
 /// Shared JSON-over-HTTP client for the app's REST services (editor `/api/tv`,
@@ -42,14 +43,37 @@ class ApiClient {
     Duration? timeout,
   }) async {
     final limit = timeout ?? this.timeout;
-    final request = http.Request(method, uri)..headers.addAll(headers);
-    if (form != null) request.bodyFields = form;
-    if (json != null) {
-      request
-        ..headers['content-type'] = 'application/json'
-        ..bodyBytes = utf8.encode(jsonEncode(json));
+
+    http.Request buildRequest(Uri target) {
+      final request = http.Request(method, target)..headers.addAll(headers);
+      if (form != null) request.bodyFields = form;
+      if (json != null) {
+        request
+          ..headers['content-type'] = 'application/json'
+          ..bodyBytes = utf8.encode(jsonEncode(json));
+      }
+      return request;
     }
-    final response = await _client.send(request).timeout(limit);
+
+    // FORK: dart:io never replays a body across redirects, so a non-GET that
+    // hits an http -> https 308 returned the bare redirect with an empty
+    // body (e.g. device pairing through tv.sabella.qzz.io). See
+    // http_post_redirects.dart; GETs keep dart:io's automatic following.
+    if (method != 'GET' && method != 'HEAD') {
+      final result = await sendFollowingBodyRedirects(
+        initialUri: uri,
+        buildRequest: buildRequest,
+        send: (request) => _client.send(request).timeout(limit),
+      );
+      final bytes = await result.response.stream.toBytes().timeout(limit);
+      return ApiResponse(
+        uri: result.uri,
+        statusCode: result.response.statusCode,
+        bytes: bytes,
+      );
+    }
+
+    final response = await _client.send(buildRequest(uri)).timeout(limit);
     final bytes = await response.stream.toBytes().timeout(limit);
     return ApiResponse(uri: uri, statusCode: response.statusCode, bytes: bytes);
   }
