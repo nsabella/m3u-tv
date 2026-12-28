@@ -3,6 +3,25 @@
 Fork releases are versioned `<upstream version>-nsab.<n>` and published on
 `nsabella/m3u-tv`. Installed builds update from that repo's release feed.
 
+## v1.4.0-nsab.7 (2026-12-28)
+
+### Added
+- **One card per title**: when the provider ships the same movie or series as
+  several copies (different source feeds or qualities), the list now shows a
+  single card with the clean title. Opening it offers a **Choose a version**
+  picker, best copy first; choosing one opens that copy's details page. Cards
+  show an "N versions" badge. Favorites and playback stay per copy.
+
+### Changed
+- **Clean titles everywhere**: Movies, Series, Home rows, Search and Continue
+  Watching display the prefix-free title (`EN - `, `SC - `, `SC-4K - ` … are
+  stripped); DVR recordings keep their `DVR - ` names.
+
+### Fixed
+- **Pair with Code on bare server addresses**: editor REST POSTs (pairing
+  included) now follow HTTP→HTTPS redirects, so pairing works with
+  `tv.sabella.qzz.io` entered without `https://`.
+
 ## v1.4.0-nsab.6 (2026-12-23)
 
 ### Added
