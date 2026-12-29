@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:m3u_tv/navigation/nav_layout.dart';
 import 'package:m3u_tv/navigation/route_names.dart';
+import 'package:m3u_tv/playback/subtitle_style.dart';
 import 'package:m3u_tv/services/client_config.dart';
 import 'package:m3u_tv/services/home_screen_config.dart';
 import 'package:m3u_tv/services/persistent_store.dart';
@@ -116,6 +117,27 @@ enum EpgPreviewPlayback {
       EpgPreviewPlayback.values.firstWhere(
         (mode) => mode.value == value,
         orElse: () => EpgPreviewPlayback.clickToPreview,
+      );
+}
+
+/// What Up and Down do on live TV while the player's controls are hidden.
+enum LiveUpDownKeys {
+  /// Bring the controls up, like any other key.
+  showControls('showControls'),
+
+  /// Change channel: Up to the next one, like Channel up.
+  changeChannel('changeChannel'),
+
+  /// Change channel: Down to the next one, following the channel list.
+  changeChannelReversed('changeChannelReversed');
+
+  const LiveUpDownKeys(this.value);
+  final String value;
+
+  static LiveUpDownKeys fromValue(String? value) =>
+      LiveUpDownKeys.values.firstWhere(
+        (mode) => mode.value == value,
+        orElse: () => LiveUpDownKeys.showControls,
       );
 }
 
@@ -307,7 +329,11 @@ class ViewSettingsService extends ChangeNotifier {
   static const deinterlaceKey = 'm3ue_tv_deinterlace';
   static const hideOverlayOnStartKey = 'm3ue_tv_hide_overlay_on_start';
   static const backMinimizesPlayerKey = 'm3ue_tv_back_minimizes_player';
+  static const liveUpDownKeysKey = 'm3ue_tv_live_up_down_keys';
+  static const subtitleStyleKey = 'm3ue_tv_subtitle_style';
   static const prebufferLiveKey = 'm3ue_tv_prebuffer_live';
+  static const surroundSoundKey = 'm3ue_tv_surround_sound';
+  static const audioPassthroughKey = 'm3ue_tv_audio_passthrough';
   static const backgroundAudioKey = 'm3ue_tv_background_audio';
   static const androidHomeWatchNextKey = 'm3ue_tv_android_home_watch_next';
   static const androidHomeOnNowKey = 'm3ue_tv_android_home_on_now';
@@ -406,6 +432,8 @@ class ViewSettingsService extends ChangeNotifier {
     'hdr_enabled': (storageKey: hdrEnabledKey, accepts: _isBool),
     'deinterlace': (storageKey: deinterlaceKey, accepts: _isBool),
     'prebuffer_live': (storageKey: prebufferLiveKey, accepts: _isBool),
+    'surround_sound': (storageKey: surroundSoundKey, accepts: _isBool),
+    'audio_passthrough': (storageKey: audioPassthroughKey, accepts: _isBool),
     'show_playback_diagnostics': (
       storageKey: showPlaybackDiagnosticsKey,
       accepts: _isBool,
@@ -417,6 +445,10 @@ class ViewSettingsService extends ChangeNotifier {
     'back_minimizes_player': (
       storageKey: backMinimizesPlayerKey,
       accepts: _isBool,
+    ),
+    'live_up_down_keys': (
+      storageKey: liveUpDownKeysKey,
+      accepts: _oneOf(LiveUpDownKeys.values.map((mode) => mode.value)),
     ),
     'background_audio': (storageKey: backgroundAudioKey, accepts: _isBool),
     'android_home_watch_next': (
@@ -1069,6 +1101,43 @@ class ViewSettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The subtitle style picked in the player, or null for each backend's
+  /// own look (the default).
+  Future<SubtitleStyle?> subtitleStyle() async =>
+      SubtitleStyle.fromJson(await _read(subtitleStyleKey));
+
+  /// Synchronous access to the in-memory cached subtitle style.
+  SubtitleStyle? get subtitleStyleSync =>
+      SubtitleStyle.fromJson(_memory[subtitleStyleKey]);
+
+  /// Null goes back to each backend's own look.
+  Future<void> setSubtitleStyle(SubtitleStyle? style) async {
+    if (style == null) {
+      _memory.remove(subtitleStyleKey);
+      notifyListeners();
+      await store?.delete(subtitleStyleKey);
+      return;
+    }
+    _memory[subtitleStyleKey] = style.toJson();
+    notifyListeners();
+    await store?.write(subtitleStyleKey, style.toJson());
+  }
+
+  /// See [LiveUpDownKeys]. Defaults to [LiveUpDownKeys.showControls].
+  Future<LiveUpDownKeys> liveUpDownKeys() async {
+    final raw = await _readResolved(liveUpDownKeysKey);
+    return LiveUpDownKeys.fromValue(raw as String?);
+  }
+
+  /// Synchronous access to the in-memory cached Up/Down setting.
+  LiveUpDownKeys get liveUpDownKeysSync =>
+      LiveUpDownKeys.fromValue(_cached(liveUpDownKeysKey) as String?);
+
+  Future<void> setLiveUpDownKeys(LiveUpDownKeys mode) async {
+    await _write(liveUpDownKeysKey, mode.value);
+    notifyListeners();
+  }
+
   /// Whether the mpv backends buffer a few seconds of a live stream before
   /// it starts moving (mpv's `cache-pause-initial`). Defaults off: it adds
   /// those seconds to every channel change. Resuming after a stall always
@@ -1084,6 +1153,33 @@ class ViewSettingsService extends ChangeNotifier {
 
   Future<void> setPrebufferLive(bool enabled) async {
     await _write(prebufferLiveKey, enabled);
+    notifyListeners();
+  }
+
+  /// Whether the macOS mpv player outputs up to 5.1 PCM over HDMI, for a
+  /// surround receiver, instead of the system's safe default layout. Defaults
+  /// off. Other platforms hide it.
+  Future<bool> surroundSound() async =>
+      (await _readResolved(surroundSoundKey) as bool?) ?? false;
+
+  bool get surroundSoundSync => (_cached(surroundSoundKey) as bool?) ?? false;
+
+  Future<void> setSurroundSound(bool enabled) async {
+    await _write(surroundSoundKey, enabled);
+    notifyListeners();
+  }
+
+  /// Whether, with [surroundSound] on, the macOS mpv player sends Dolby
+  /// Digital and DTS to the receiver undecoded. Defaults off: the receiver
+  /// then owns the volume, and not every HDMI output passes them through.
+  Future<bool> audioPassthrough() async =>
+      (await _readResolved(audioPassthroughKey) as bool?) ?? false;
+
+  bool get audioPassthroughSync =>
+      (_cached(audioPassthroughKey) as bool?) ?? false;
+
+  Future<void> setAudioPassthrough(bool enabled) async {
+    await _write(audioPassthroughKey, enabled);
     notifyListeners();
   }
 

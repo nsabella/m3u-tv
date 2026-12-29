@@ -75,6 +75,7 @@ class PlaybackControls extends StatelessWidget {
     this.subtitleSyncOffset,
     this.onAdjustAudioSync,
     this.onAdjustSubtitleSync,
+    this.onAdjustSubtitleStyle,
     this.volume = 1.0,
     this.onVolumeChanged,
     this.isFullscreen = false,
@@ -90,6 +91,7 @@ class PlaybackControls extends StatelessWidget {
     this.isRecording = false,
     this.skipPrompt,
     this.upNextPrompt,
+    this.followedGamesPrompt,
     this.showControlsBar = true,
     this.liveProgrammeEnd,
     super.key,
@@ -133,6 +135,7 @@ class PlaybackControls extends StatelessWidget {
   final Duration? subtitleSyncOffset;
   final VoidCallback? onAdjustAudioSync;
   final VoidCallback? onAdjustSubtitleSync;
+  final VoidCallback? onAdjustSubtitleStyle;
 
   /// App playback volume (0.0-1.0), independent of system volume. The
   /// slider only renders when [onVolumeChanged] is non-null -- the parent
@@ -179,6 +182,11 @@ class PlaybackControls extends StatelessWidget {
   /// bar, right-aligned. Inside this widget's [DpadRegion] for the same
   /// reason as [skipPrompt] - so the remote can actually move onto it.
   final Widget? upNextPrompt;
+
+  /// Live TV: the other live games of the viewer's followed teams (see
+  /// `FollowedLiveGamesRow`), rendered above the controls bar, left-aligned.
+  /// Inside this widget's [DpadRegion] for the same reason as [skipPrompt].
+  final Widget? followedGamesPrompt;
 
   /// Whether the bottom transport/track bar (and the prompts riding above
   /// it) renders. The player hides it until playback has actually started,
@@ -252,6 +260,13 @@ class PlaybackControls extends StatelessWidget {
                   ),
                   if (skipPrompt != null) ...[
                     Align(alignment: Alignment.centerLeft, child: skipPrompt),
+                    SizedBox(height: compact ? 8 : 14),
+                  ],
+                  if (followedGamesPrompt != null) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: followedGamesPrompt,
+                    ),
                     SizedBox(height: compact ? 8 : 14),
                   ],
                   _buildControlsBar(context, colorScheme, compact: compact),
@@ -497,6 +512,7 @@ class PlaybackControls extends StatelessWidget {
       subtitleSyncOffset: subtitleSyncOffset,
       onAdjustAudioSync: onAdjustAudioSync,
       onAdjustSubtitleSync: onAdjustSubtitleSync,
+      onAdjustSubtitleStyle: onAdjustSubtitleStyle,
     );
   }
 

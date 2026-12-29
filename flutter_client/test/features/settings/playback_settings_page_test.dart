@@ -17,6 +17,8 @@ void main() {
     bool showRefreshRate = true,
     bool showDeinterlace = true,
     bool showBackMinimizes = true,
+    bool showLiveUpDownKeys = true,
+    bool showSurroundSound = false,
   }) async {
     await tester.pumpWidget(
       Dpad(
@@ -34,6 +36,8 @@ void main() {
                   showRefreshRate: showRefreshRate,
                   showDeinterlace: showDeinterlace,
                   showBackMinimizes: showBackMinimizes,
+                  showLiveUpDownKeys: showLiveUpDownKeys,
+                  showSurroundSound: showSurroundSound,
                 ),
               ),
             ),
@@ -44,6 +48,23 @@ void main() {
     await tester.pumpAndSettle();
     return AppLocalizations.delegate.load(const Locale('en'));
   }
+
+  testWidgets('passthrough appears only with surround sound on', (
+    tester,
+  ) async {
+    var l = await pump(tester);
+    expect(find.text(l.settingsSurroundSound), findsNothing);
+
+    l = await pump(tester, showSurroundSound: true);
+    expect(find.text(l.settingsAudioPassthrough), findsNothing);
+    await tester.tap(find.text(l.settingsSurroundSound));
+    await tester.pumpAndSettle();
+    expect(service.surroundSoundSync, isTrue);
+
+    await tester.tap(find.text(l.settingsAudioPassthrough));
+    await tester.pumpAndSettle();
+    expect(service.audioPassthroughSync, isTrue);
+  });
 
   testWidgets('shows only the rows the platform supports', (tester) async {
     final l = await pump(
@@ -116,5 +137,24 @@ void main() {
 
     l = await pump(tester, showBackMinimizes: false);
     expect(find.text(l.settingsBackMinimizesPlayer), findsNothing);
+  });
+
+  testWidgets('picks Up and Down to change channel on live TV', (
+    tester,
+  ) async {
+    final l = await pump(tester);
+    expect(service.liveUpDownKeysSync, LiveUpDownKeys.showControls);
+
+    await tester.ensureVisible(find.text(l.settingsLiveUpDownKeys));
+    await tester.tap(find.text(l.settingsLiveUpDownKeys));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.settingsLiveUpDownKeysChangeChannel));
+    await tester.pumpAndSettle();
+
+    expect(service.liveUpDownKeysSync, LiveUpDownKeys.changeChannel);
+    expect(find.text(l.settingsLiveUpDownKeysChangeChannel), findsOneWidget);
+
+    await pump(tester, showLiveUpDownKeys: false);
+    expect(find.text(l.settingsLiveUpDownKeys), findsNothing);
   });
 }

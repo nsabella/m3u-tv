@@ -251,6 +251,11 @@ const Map<int, AppSymbol> appIconSymbols = {
     Symbols.filter_list_rounded,
     Symbols.filter_list_sharp,
   ), // filter_list
+  0xe2b3: AppSymbol(
+    Symbols.format_color_text,
+    Symbols.format_color_text_rounded,
+    Symbols.format_color_text_sharp,
+  ), // format_color_text
   0xe2be: AppSymbol(
     Symbols.format_size,
     Symbols.format_size_rounded,
@@ -731,6 +736,12 @@ const Map<int, AppSymbol> appIconSymbols = {
     Symbols.south_rounded,
     Symbols.south_sharp,
   ), // south
+  0xf3be: AppSymbol(
+    Symbols.speaker_group,
+    Symbols.speaker_group_rounded,
+    Symbols.speaker_group_sharp,
+    filled: false,
+  ), // speaker_group_outlined
   0xf3c3: AppSymbol(
     Symbols.speed,
     Symbols.speed_rounded,
@@ -865,6 +876,12 @@ const Map<int, AppSymbol> appIconSymbols = {
     Symbols.subtitles_off_rounded,
     Symbols.subtitles_off_sharp,
   ), // subtitles_off
+  0xf406: AppSymbol(
+    Symbols.surround_sound,
+    Symbols.surround_sound_rounded,
+    Symbols.surround_sound_sharp,
+    filled: false,
+  ), // surround_sound_outlined
   0xe625: AppSymbol(
     Symbols.swap_horiz,
     Symbols.swap_horiz_rounded,

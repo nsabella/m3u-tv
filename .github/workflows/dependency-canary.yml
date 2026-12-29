@@ -21,13 +21,16 @@ name: Dependency Canary
 
 on:
   schedule:
-    - cron: '0 9 * * 1' # Monday 09:00 UTC
+    - cron: '23 9 * * 1' # Monday 09:23 UTC (off the hour: GitHub delays or drops top-of-hour schedules under load)
   workflow_dispatch: {}
 
 jobs:
   check-mpv-build-pins:
     name: Check pinned mpv-build/MPVKit assets
-    runs-on: macos-latest
+    # Linux, not macOS: the script needs only bash, curl and python3, and
+    # hosted macOS runners have left scheduled runs unacquired for capacity.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: flutter_client

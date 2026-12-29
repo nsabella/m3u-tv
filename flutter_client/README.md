@@ -45,7 +45,7 @@ If a build fails with `Package product '<plugin>' requires minimum platform vers
 ### Web (experimental)
 
 ```bash
-scripts/fetch-web-assets.sh       # once, and again after bumping drift or sqlite3
+scripts/fetch-web-assets.sh       # once, and again after bumping drift, sqlite3 or M3U Web
 flutter run -d chrome --wasm      # add --release for realistic performance
 flutter build web --wasm
 ```
@@ -504,6 +504,6 @@ See [../docs/release/platform-release-matrix.md](../docs/release/platform-releas
 
 | Tool | Version |
 |---|---|
-| Flutter SDK | 3.50.0 (pinned in `.github/workflows`) |
-| flutter-tvos | 1.12.0 (Flutter 3.50.0) |
+| Flutter SDK | 3.50.4 (pinned in `.github/workflows`) |
+| flutter-tvos | 1.13.2 (Flutter 3.50.2, the newest port so far) |
 | Dart | `^3.12.0` |

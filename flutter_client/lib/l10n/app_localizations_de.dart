@@ -198,6 +198,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get multiviewBackToGrid => 'Zurück zum Raster';
 
   @override
+  String get multiviewMute => 'Stummschalten';
+
+  @override
+  String get multiviewUnmute => 'Ton einschalten';
+
+  @override
   String get multiviewRemove => 'Aus Multiview entfernen';
 
   @override
@@ -817,6 +823,96 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsComskipAutoSkip => 'Werbung automatisch überspringen';
+
+  @override
+  String get settingsParentalControls => 'Jugendschutz';
+
+  @override
+  String get settingsParentalControlsSubtitle =>
+      'Ausgewählte Kategorien per PIN sperren';
+
+  @override
+  String get settingsParentalControlsEnabled => 'Kategorien per PIN sperren';
+
+  @override
+  String get settingsParentalControlsEnabledHint =>
+      'Gesperrte Kategorien sind in der ganzen App ausgeblendet, bis die PIN eingegeben wird.';
+
+  @override
+  String get settingsParentalControlsChangePin => 'PIN ändern';
+
+  @override
+  String get settingsParentalControlsAutoLockAdult =>
+      'Erwachsenen-Kategorien automatisch sperren';
+
+  @override
+  String get settingsParentalControlsAutoLockAdultHint =>
+      'Kategorien mit Namen wie 18+, XXX oder Adults, auch neu hinzukommende';
+
+  @override
+  String get settingsParentalControlsShowLocked => 'Gesperrte Inhalte anzeigen';
+
+  @override
+  String get settingsParentalControlsShowLockedHint =>
+      'Wird wieder gesperrt, wenn du die App verlässt oder sie 30 Minuten nicht benutzt wird';
+
+  @override
+  String get settingsParentalControlsLockedCategories => 'Gesperrte Kategorien';
+
+  @override
+  String settingsParentalControlsLockedCount(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString gesperrt',
+      one: '1 gesperrt',
+      zero: 'Keine gesperrt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsParentalControlsAutoLocked => 'Automatisch gesperrt';
+
+  @override
+  String get settingsParentalControlsNoCategories =>
+      'Keine Kategorien in dieser Playlist';
+
+  @override
+  String get settingsParentalPinEnter => 'PIN eingeben';
+
+  @override
+  String get settingsParentalPinChoose => 'PIN festlegen';
+
+  @override
+  String get settingsParentalPinRepeat => 'PIN wiederholen';
+
+  @override
+  String get settingsParentalPinHint => '4 bis 8 Ziffern';
+
+  @override
+  String get settingsParentalPinWrong => 'Falsche PIN';
+
+  @override
+  String get settingsParentalPinMismatch => 'Die PINs stimmen nicht überein';
+
+  @override
+  String get settingsParentalPinSubmit => 'OK';
+
+  @override
+  String settingsParentalPinLockedOut(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Zu viele falsche PINs. Versuche es in $minutes Minuten erneut.',
+      one: 'Zu viele falsche PINs. Versuche es in 1 Minute erneut.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get settingsDisconnectTitle => 'Trennen?';
@@ -2227,6 +2323,20 @@ class AppLocalizationsDe extends AppLocalizations {
       'Glättet die Kammlinien bei Interlaced-Sendern (z. B. 1080i und 576i). Benötigt mehr CPU-Leistung.';
 
   @override
+  String get settingsSurroundSound => 'Raumklang (HDMI 5.1)';
+
+  @override
+  String get settingsSurroundSoundHint =>
+      'Gibt bis zu 5.1 Kanäle an einen per HDMI angeschlossenen Surround-Receiver aus. Gilt ab dem nächsten Stream.';
+
+  @override
+  String get settingsAudioPassthrough => 'Dolby Digital- und DTS-Durchleitung';
+
+  @override
+  String get settingsAudioPassthroughHint =>
+      'Sendet Dolby Digital und DTS unverändert an den Receiver. Die Lautstärke regelt dann der Receiver, andere Formate werden weiterhin als PCM ausgegeben. Schalte es aus, wenn kein Ton zu hören ist.';
+
+  @override
   String get settingsHideOverlayOnStart =>
       'Player-Overlay beim Start ausblenden';
 
@@ -2240,6 +2350,20 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsBackMinimizesPlayerHint =>
       'Zurück verkleinert die Wiedergabe auf ein schwebendes Fenster, damit du weiter stöbern kannst, statt sie zu beenden. Schließe das schwebende Fenster, um sie zu beenden.';
+
+  @override
+  String get settingsLiveUpDownKeys => 'Hoch und Runter bei Live-TV';
+
+  @override
+  String get settingsLiveUpDownKeysShowControls => 'Steuerelemente einblenden';
+
+  @override
+  String get settingsLiveUpDownKeysChangeChannel =>
+      'Sender wechseln (Hoch für nächsten)';
+
+  @override
+  String get settingsLiveUpDownKeysChangeChannelReversed =>
+      'Sender wechseln (Runter für nächsten)';
 
   @override
   String get settingsBackgroundAudio => 'Audio im Hintergrund';
@@ -2647,6 +2771,16 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String playerSportsScore(
+    String firstTeam,
+    String firstScore,
+    String secondScore,
+    String secondTeam,
+  ) {
+    return '$firstTeam $firstScore - $secondScore $secondTeam';
+  }
+
+  @override
   String get sportsNoChannel => 'Kein Sender';
 
   @override
@@ -2928,4 +3062,115 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get homeSpotlightMoreInfo => 'Mehr Infos';
+
+  @override
+  String get subtitleStyleTitle => 'Untertitelstil';
+
+  @override
+  String get settingsSubtitleStyleSubtitle =>
+      'Größe, Farbe, Rand, Hintergrund und Position';
+
+  @override
+  String get subtitleStyleSize => 'Größe';
+
+  @override
+  String get subtitleStyleTextColor => 'Textfarbe';
+
+  @override
+  String get subtitleStyleTextOpacity => 'Textdeckkraft';
+
+  @override
+  String get subtitleStyleWeight => 'Schriftstärke';
+
+  @override
+  String get subtitleStyleWeightRegular => 'Normal';
+
+  @override
+  String get subtitleStyleWeightBold => 'Fett';
+
+  @override
+  String get subtitleStyleEdge => 'Rand';
+
+  @override
+  String get subtitleStyleEdgeOutline => 'Kontur';
+
+  @override
+  String get subtitleStyleEdgeShadow => 'Schlagschatten';
+
+  @override
+  String get subtitleStyleEdgeNone => 'Keiner';
+
+  @override
+  String get subtitleStyleBackground => 'Hintergrund';
+
+  @override
+  String get subtitleStyleBackgroundOff => 'Aus';
+
+  @override
+  String get subtitleStyleBackgroundColor => 'Hintergrundfarbe';
+
+  @override
+  String get subtitleStylePosition => 'Position';
+
+  @override
+  String get subtitleStylePositionDefault => 'Standard';
+
+  @override
+  String get subtitleStyleColorWhite => 'Weiß';
+
+  @override
+  String get subtitleStyleColorYellow => 'Gelb';
+
+  @override
+  String get subtitleStyleColorCyan => 'Cyan';
+
+  @override
+  String get subtitleStyleColorGreen => 'Grün';
+
+  @override
+  String get subtitleStyleColorBlack => 'Schwarz';
+
+  @override
+  String get subtitleStyleColorGray => 'Grau';
+
+  @override
+  String get subtitleStyleReset => 'Zurücksetzen';
+
+  @override
+  String get subtitleStyleDone => 'Fertig';
+
+  @override
+  String get subtitleStyleHint =>
+      'Für Textuntertitel. Gestaltete Untertitel (ASS) behalten ihr eigenes Aussehen und übernehmen nur die Größe. Zurücksetzen stellt das Aussehen des Players wieder her.';
+
+  @override
+  String get subtitleStylePreviewSample => 'So sehen deine Untertitel aus.';
+
+  @override
+  String subtitleStylePercent(int percent) {
+    return '$percent %';
+  }
+
+  @override
+  String subtitleStylePositionRaised(int percent) {
+    return '+$percent %';
+  }
+
+  @override
+  String get subtitleStyleColorLightGray => 'Hellgrau';
+
+  @override
+  String get subtitleStyleColorDarkGray => 'Dunkelgrau';
+
+  @override
+  String get subtitleStyleColorOrange => 'Orange';
+
+  @override
+  String get subtitleStyleColorRed => 'Rot';
+
+  @override
+  String get subtitleStyleColorMagenta => 'Magenta';
+
+  @override
+  String get subtitleStyleColorBlue => 'Blau';
 }

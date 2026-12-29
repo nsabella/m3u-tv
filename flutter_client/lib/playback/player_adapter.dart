@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:m3u_tv/playback/playback_capabilities.dart';
+import 'package:m3u_tv/playback/subtitle_style.dart';
 
 abstract class PlayerAdapter {
   PlaybackCapabilities get capabilities;
@@ -114,6 +115,13 @@ abstract class HdrToggleProvider {
 abstract class SyncOffsetProvider {
   Future<void> setAudioDelay(Duration delay);
   Future<void> setSubtitleDelay(Duration delay);
+}
+
+/// A [PlayerAdapter] that draws text subtitles in a [SubtitleStyle], applied
+/// while playing. Null puts back the backend's own look.
+// ignore: one_member_abstracts
+abstract class SubtitleStyleProvider {
+  Future<void> setSubtitleStyle(SubtitleStyle? style);
 }
 
 /// A [PlayerAdapter] that can load a subtitle file during playback, without
@@ -309,6 +317,8 @@ class PlaybackSource {
     this.prebufferLive = false,
     this.allowDisplayModeChanges = true,
     this.preferMpv = false,
+    this.surroundSound = false,
+    this.audioPassthrough = false,
   });
 
   final String uri;
@@ -377,6 +387,15 @@ class PlaybackSource {
   /// `ViewSettingsService.vodPlayer` for non-live content.
   final bool preferMpv;
 
+  /// Whether the macOS mpv core outputs up to 5.1 PCM instead of the
+  /// system's safe default layout. Mirrors `ViewSettingsService.surroundSound`.
+  final bool surroundSound;
+
+  /// Whether the macOS mpv core sends Dolby Digital and DTS to the HDMI
+  /// receiver undecoded. Only set together with [surroundSound]. Mirrors
+  /// `ViewSettingsService.audioPassthrough`.
+  final bool audioPassthrough;
+
   double? get videoAspectRatio => playbackAspectRatioFromMetadata(metadata);
 
   PlaybackSource copyWith({
@@ -398,6 +417,8 @@ class PlaybackSource {
     bool? prebufferLive,
     bool? allowDisplayModeChanges,
     bool? preferMpv,
+    bool? surroundSound,
+    bool? audioPassthrough,
   }) {
     return PlaybackSource(
       uri: uri ?? this.uri,
@@ -420,6 +441,8 @@ class PlaybackSource {
       allowDisplayModeChanges:
           allowDisplayModeChanges ?? this.allowDisplayModeChanges,
       preferMpv: preferMpv ?? this.preferMpv,
+      surroundSound: surroundSound ?? this.surroundSound,
+      audioPassthrough: audioPassthrough ?? this.audioPassthrough,
     );
   }
 }
