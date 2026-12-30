@@ -3,6 +3,35 @@
 Fork releases are versioned `<upstream version>-nsab.<n>` and published on
 `nsabella/m3u-tv`. Installed builds update from that repo's release feed.
 
+## v1.5.0-nsab.1 (2026-12-29)
+
+Rebased on upstream **v1.5.0** (23 upstream commits since 1.4.0). All nsab.7
+fork features are retained unchanged; this release mainly brings the upstream
+features that landed since the last merge.
+
+### Added
+- **Parental controls**: lock chosen live/movie/series categories behind a
+  PIN. Locked categories are hidden throughout the app until the PIN is
+  entered; managed per device under Settings › Parental controls.
+- **Up and Down on live TV**: new opt-in player setting
+  (Settings › Playback › Player). Choose "Change channel (Up for next)" or
+  "(Down for next)" to zap channels with the D-pad while the player controls
+  are hidden — useful on remotes without channel keys. Default is unchanged.
+- **Subtitle style panel** with a live preview, and its saved style is applied
+  across the native players.
+- **Live sports scores** shown over live TV when the editor provides fixtures.
+- **M3U Web playback backend** for the web build (upstream 0.3.0 tracks).
+
+### Changed
+- **Flutter 3.50.4**: built and tested on the same toolchain upstream CI uses.
+- Upstream fixes carried in: queued playback-progress reports per item, HDMI
+  surround on macOS, multiview Mute/Unmute, 1.5px rounded borders, tvOS
+  sqflite/secure-storage ports, and the Linux libmpv lazy load.
+
+### Fixed
+- Editor channel IDs now prefer the provider TVG ID (#1429). Guide mappings
+  that were saved by the old generated ID may need a one-time remap.
+
 ## v1.4.0-nsab.7 (2026-12-28)
 
 ### Added
