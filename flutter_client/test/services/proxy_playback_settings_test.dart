@@ -31,6 +31,26 @@ void main() {
       expect(capability.profiles, isEmpty);
     });
 
+    // FORK: seekable VOD transcoding advertisement
+    test('parses the per-profile seekable flag, defaulting to false', () {
+      final capability = ProxyCapability.fromJson(<String, dynamic>{
+        'forced': false,
+        'profiles': [
+          {'id': 2, 'name': 'VOD 720p', 'format': 'm3u8', 'seekable': true},
+          {'id': 1, 'name': 'Live 720p', 'format': 'ts', 'seekable': false},
+          {'id': 3, 'name': 'Old editor profile', 'format': 'ts'},
+        ],
+      });
+
+      expect(capability.profiles[0].seekable, isTrue);
+      expect(capability.profiles[1].seekable, isFalse);
+      expect(
+        capability.profiles[2].seekable,
+        isFalse,
+        reason: 'an editor without the advertisement keeps no-seek behaviour',
+      );
+    });
+
     test('hasProxy requires both the feature flag and payload', () {
       const withBoth = XtreamAuthResponse(
         isAuthenticated: true,
@@ -271,6 +291,60 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  // FORK: seekable VOD transcoding
+  group('ProxyPlaybackSettings.isSeekableTranscode', () {
+    const server = 'https://editor.example';
+    const vodUrl = '$server/movie/user/pass/7.mkv';
+
+    bool check(
+      ProxyPlaybackSettings s, {
+      bool forced = false,
+      Set<int> seekableIds = const <int>{5},
+    }) => s.isSeekableTranscode(
+      vodUrl,
+      type: 'vod',
+      forced: forced,
+      serverBase: server,
+      profileIsSeekable: seekableIds.contains,
+    );
+
+    test('true for a transcoding profile the editor marks seekable', () async {
+      final s = ProxyPlaybackSettings();
+      await s.setEnabled(enabled: true);
+      await s.setVodProfileId(5);
+
+      expect(check(s), isTrue);
+    });
+
+    test('false when the profile is not seekable', () async {
+      final s = ProxyPlaybackSettings();
+      await s.setEnabled(enabled: true);
+      await s.setVodProfileId(9);
+
+      expect(check(s), isFalse);
+    });
+
+    test('false for direct proxy, the server default, or proxy off', () async {
+      final s = ProxyPlaybackSettings();
+      await s.setVodProfileId(5);
+      expect(check(s), isFalse, reason: 'proxy disabled');
+
+      await s.setEnabled(enabled: true);
+      await s.setVodProfileId(ProxyPlaybackSettings.directProfileId);
+      expect(check(s), isFalse, reason: 'direct proxy');
+
+      await s.setVodProfileId(null);
+      expect(check(s), isFalse, reason: 'server default');
+    });
+
+    test('true when the playlist forces the proxy', () async {
+      final s = ProxyPlaybackSettings();
+      await s.setVodProfileId(5);
+
+      expect(check(s, forced: true), isTrue);
     });
   });
 }

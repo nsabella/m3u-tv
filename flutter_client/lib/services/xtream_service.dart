@@ -346,6 +346,7 @@ class ProxyStreamProfile {
     required this.name,
     this.description,
     this.format,
+    this.seekable = false,
   });
 
   factory ProxyStreamProfile.fromJson(Map<String, dynamic> json) =>
@@ -354,12 +355,19 @@ class ProxyStreamProfile {
         name: '${json['name'] ?? ''}',
         description: json['description'] as String?,
         format: json['format'] as String?,
+        // FORK: editors that support seekable transcoding say so per profile;
+        // older ones omit the key, which keeps today's no-seek behaviour.
+        seekable: json['seekable'] == true,
       );
 
   final int id;
   final String name;
   final String? description;
   final String? format;
+
+  /// FORK: VOD/series played through this profile can be seeked (the editor's
+  /// proxy serves a real VOD playlist instead of a stream from t=0).
+  final bool seekable;
 }
 
 /// Proxy playback capability advertised by the backend.

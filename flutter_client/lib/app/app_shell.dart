@@ -1152,10 +1152,20 @@ class AppShellState extends ConsumerState<AppShell>
       args.streamUrl,
       type: args.type,
     );
-    if (updated == args.streamUrl && transcoded == args.transcoded) {
+    // FORK: a seekable transcoding profile keeps seeking available
+    final seekable =
+        transcoded &&
+        _appState.isSeekableTranscodedPlayback(args.streamUrl, type: args.type);
+    if (updated == args.streamUrl &&
+        transcoded == args.transcoded &&
+        seekable == args.seekable) {
       return args;
     }
-    return args.copyWith(streamUrl: updated, transcoded: transcoded);
+    return args.copyWith(
+      streamUrl: updated,
+      transcoded: transcoded,
+      seekable: seekable,
+    );
   }
 
   void _openPlayerDirect(PlayerArgs rawArgs) {

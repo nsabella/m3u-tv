@@ -603,6 +603,27 @@ class AppStateController extends ChangeNotifier {
     );
   }
 
+  /// FORK: whether [applyProxyPlayback] sends [streamUrl] through a
+  /// transcoding profile the editor advertises as seekable, so the player can
+  /// offer seeking instead of hiding it. Editors without the advertisement
+  /// report every profile as unseekable, keeping the previous behaviour.
+  bool isSeekableTranscodedPlayback(
+    String streamUrl, {
+    required String type,
+  }) {
+    final proxy = authNotifier.authResponse?.proxy;
+    final server = xtreamService.credentials?.server;
+    if (proxy == null || server == null) return false;
+    return proxyPlaybackSettings.isSeekableTranscode(
+      streamUrl,
+      type: type,
+      forced: proxy.forced,
+      serverBase: server,
+      profileIsSeekable: (profileId) => proxy.profiles
+          .any((profile) => profile.id == profileId && profile.seekable),
+    );
+  }
+
   /// Stops the editor proxy stream a player session opened as [clientId]
   /// (see `EditorStreamSessionGateway`). No-op when not connected.
   Future<void> stopPlayerStream({

@@ -192,6 +192,24 @@ class ProxyPlaybackSettings extends ChangeNotifier {
     return profileId != null && profileId != directProfileId;
   }
 
+  /// FORK: whether [apply] routes [streamUrl] through a transcoding profile
+  /// whose output can be seeked (the editor marks such profiles `seekable`).
+  /// The profile list belongs to the caller, so its seekability is passed in.
+  bool isSeekableTranscode(
+    String streamUrl, {
+    required String type,
+    required bool forced,
+    required String serverBase,
+    required bool Function(int profileId) profileIsSeekable,
+  }) {
+    if (!_appliesTo(streamUrl, forced: forced, serverBase: serverBase)) {
+      return false;
+    }
+    final profileId = _profileIdFor(type);
+    if (profileId == null || profileId == directProfileId) return false;
+    return profileIsSeekable(profileId);
+  }
+
   bool _appliesTo(
     String streamUrl, {
     required bool forced,

@@ -1309,6 +1309,8 @@ void main() {
     Future<void> pumpVod(
       WidgetTester tester, {
       required bool transcoded,
+      // FORK: seekable transcoding profiles keep seeking available
+      bool seekable = false,
     }) async {
       final adapter = FakePlayerAdapter(
         capabilities: PlaybackCapabilities.desktopLibmpv,
@@ -1333,6 +1335,7 @@ void main() {
               title: 'Movie Fixture',
               type: 'vod',
               transcoded: transcoded,
+              seekable: seekable,
             ),
             orchestrator: orchestrator,
             epgService: EpgService(clock: () => DateTime.utc(2026)),
@@ -1362,6 +1365,21 @@ void main() {
       expect(
         find.text("Seeking isn't available while transcoding"),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('keeps seeking for a seekable transcoded profile', (
+      tester,
+    ) async {
+      await pumpVod(tester, transcoded: true, seekable: true);
+
+      expect(
+        tester.widget<PlaybackControls>(find.byType(PlaybackControls)).canSeek,
+        isTrue,
+      );
+      expect(
+        find.text("Seeking isn't available while transcoding"),
+        findsNothing,
       );
     });
 

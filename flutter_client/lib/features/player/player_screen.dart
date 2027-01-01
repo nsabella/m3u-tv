@@ -469,8 +469,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// seeking is withheld rather than offered and silently ignored (#98).
   /// Catchup is left alone: its seeks reopen the timeshift stream at the
   /// target instead of seeking the open one.
+  /// FORK: a transcoding profile the editor advertises as seekable (its proxy
+  /// publishes a real VOD playlist) keeps seeking enabled.
   bool get _seekBlockedByTranscode =>
-      (widget.args.transcoded && (widget.args.type == 'vod' || _isSeries)) ||
+      (widget.args.transcoded &&
+          !widget.args.seekable &&
+          (widget.args.type == 'vod' || _isSeries)) ||
       widget.orchestrator.activeBackend == PlaybackBackend.serverTranscode;
   bool get _isSeries => widget.args.type == 'series';
 

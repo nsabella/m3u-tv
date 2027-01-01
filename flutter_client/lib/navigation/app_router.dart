@@ -76,6 +76,7 @@ class PlayerArgs {
     this.headers = const <String, String>{},
     this.metadata = const <String, Object?>{},
     this.transcoded = false,
+    this.seekable = false,
     this.dvrRecordingId,
     this.dvrWindow,
   });
@@ -155,6 +156,10 @@ class PlayerArgs {
   /// seeking for VOD/series instead of offering a seek that silently fails.
   final bool transcoded;
 
+  /// FORK: the transcoding profile serves seekable VOD output (the editor's
+  /// proxy publishes a real VOD playlist), so seeking stays available.
+  final bool seekable;
+
   /// The DVR recording's id, which its watch progress is saved under. Kept
   /// apart from [streamId]: the two number different things, so a recording
   /// would pick up the sync offsets and progress of an unrelated title.
@@ -167,6 +172,7 @@ class PlayerArgs {
     String? streamUrl,
     double? startPosition,
     bool? transcoded,
+    bool? seekable,
   }) {
     return PlayerArgs(
       streamUrl: streamUrl ?? this.streamUrl,
@@ -184,6 +190,7 @@ class PlayerArgs {
       headers: headers,
       metadata: metadata,
       transcoded: transcoded ?? this.transcoded,
+      seekable: seekable ?? this.seekable,
       dvrRecordingId: dvrRecordingId,
       dvrWindow: dvrWindow,
     );
